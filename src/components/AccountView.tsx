@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import StatusBadge from "./admin/StatusBadge";
+import Pagination, { usePaged } from "./Pagination";
 import { useAuth } from "./AuthProvider";
 import { formatPrice } from "@/lib/products";
 import OrderTimeline from "./OrderTimeline";
@@ -75,30 +77,152 @@ export default function AccountView() {
           </Link>
         </p>
       )}
-      <ul className="space-y-3">
-        {orders?.map((o) => (
-          <li key={o.id} className="rounded-2xl border border-line bg-white">
-            <Link href={`/commande/confirmation?id=${o.id}`} className="block p-5 hover:bg-mist/50">
-              <div className="flex flex-wrap items-baseline justify-between gap-3">
-                <div>
-                  <p className="font-medium">Commande {o.number}</p>
-                  <p className="text-xs text-muted">
-                    {new Date(o.createdAt).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })} ·{" "}
-                    {o.items.map((i) => `${i.qty} × ${i.name}`).join(", ")}
-                  </p>
-                </div>
-                <p className="font-medium">{formatPrice(o.total)}</p>
-              </div>
-              <div className="mt-4">
-                <OrderTimeline status={o.status} createdAt={o.createdAt} history={o.history} compact />
-              </div>
-              <p className="mt-3 text-right text-xs text-muted">Voir le détail →</p>
-            </Link>
-          </li>
-        ))}
-      </ul>
+      {orders && orders.length > 0 && <Orders orders={orders} />}
 
       <ClaimOrder onDone={load} />
+    </div>
+  );
+}
+
+const IN_PROGRESS: Status[] = ["nouvelle", "confirmée", "expédiée"];
+const PER_PAGE = 10;
+const day = (iso: string, month: "short" | "long" = "short") => new Date(iso).toLocaleDateString("fr-FR", { day: "numeric", month, year: "numeric" });
+
+/**
+ * Commandes du client : résumé, commandes en cours mises en avant (avec le suivi),
+ * puis historique compact filtrable et paginé (au lieu d'une longue liste de cartes).
+ */
+function Orders({ orders }: { orders: OrderRow[] }) {
+  const [tab, setTab] = useState<"toutes" | "livrée" | "annulée">("toutes");
+  const [q, setQ] = useState("");
+  const [year, setYear] = useState("toutes");
+
+  const current = orders.filter((o) => IN_PROGRESS.includes(o.status));
+  const past = orders.filter((o) => !IN_PROGRESS.includes(o.status));
+  const spent = orders.filter((o) => o.status !== "annulée").reduce((s, o) => s + o.total, 0);
+  const years = useMemo(() => [...new Set(past.map((o) => o.createdAt.slice(0, 4)))].sort().reverse(), [past]);
+
+  const list = past.filter(
+    (o) =>
+      (tab === "toutes" || o.status === tab) &&
+      (year === "toutes" || o.createdAt.startsWith(year)) &&
+      `${o.number} ${o.items.map((i) => i.name).join(" ")}`.toLowerCase().includes(q.trim().toLowerCase()),
+  );
+  const paged = usePaged(list, PER_PAGE, `${tab}|${q}|${year}`);
+  const count = (s: Status) => past.filter((o) => o.status === s).length;
+
+  return (
+    <div className="space-y-10">
+      {/* résumé */}
+      <div className="grid grid-cols-3 gap-3">
+        {[
+          ["Commandes", String(orders.length)],
+          ["En cours", String(current.length)],
+          ["Total dépensé", formatPrice(spent)],
+        ].map(([label, value]) => (
+          <div key={label} className="rounded-2xl border border-line bg-white px-4 py-4">
+            <p className="text-lg font-medium sm:text-2xl">{value}</p>
+            <p className="text-xs text-muted">{label}</p>
+          </div>
+        ))}
+      </div>
+
+      {/* en cours : suivi détaillé */}
+      {current.length > 0 && (
+        <section>
+          <h3 className="mb-3 text-sm font-medium uppercase tracking-wide text-muted">En cours ({current.length})</h3>
+          <ul className="space-y-3">
+            {current.map((o) => (
+              <li key={o.id} className="rounded-2xl border border-line bg-white">
+                <Link href={`/commande/confirmation?id=${o.id}`} className="block p-5 hover:bg-mist/50">
+                  <div className="flex flex-wrap items-baseline justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="font-medium">Commande {o.number}</p>
+                      <p className="truncate text-xs text-muted">
+                        {day(o.createdAt, "long")} · {o.items.map((i) => `${i.qty} × ${i.name}`).join(", ")}
+                      </p>
+                    </div>
+                    <p className="font-medium">{formatPrice(o.total)}</p>
+                  </div>
+                  <div className="mt-4">
+                    <OrderTimeline status={o.status} createdAt={o.createdAt} history={o.history} compact />
+                  </div>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {/* historique compact */}
+      {past.length > 0 && (
+        <section id="historique" className="scroll-mt-28">
+          <h3 className="mb-3 text-sm font-medium uppercase tracking-wide text-muted">Historique</h3>
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            {(
+              [
+                ["toutes", `Toutes (${past.length})`],
+                ["livrée", `Livrées (${count("livrée")})`],
+                ["annulée", `Annulées (${count("annulée")})`],
+              ] as const
+            ).map(([k, label]) => (
+              <button
+                key={k}
+                onClick={() => setTab(k)}
+                className={`rounded-full border px-3 py-1.5 text-sm ${tab === k ? "border-ink bg-ink text-paper" : "border-line bg-white hover:border-ink"}`}
+              >
+                {label}
+              </button>
+            ))}
+            {years.length > 1 && (
+              <select value={year} onChange={(e) => setYear(e.target.value)} aria-label="Année" className="h-9 rounded-full border border-line bg-white px-3 text-sm">
+                <option value="toutes">Toutes les années</option>
+                {years.map((y) => (
+                  <option key={y} value={y}>
+                    {y}
+                  </option>
+                ))}
+              </select>
+            )}
+            <input
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="N° ou article…"
+              aria-label="Rechercher une commande"
+              className="h-9 min-w-0 flex-1 rounded-full border border-line bg-white px-4 text-sm outline-none focus:border-ink sm:max-w-56"
+            />
+          </div>
+
+          <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-white">
+            {paged.items.map((o) => {
+              const n = o.items.reduce((s, i) => s + i.qty, 0);
+              return (
+                <li key={o.id}>
+                  <Link href={`/commande/confirmation?id=${o.id}`} className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 px-4 py-3 hover:bg-mist/50 sm:grid-cols-[110px_1fr_auto_90px_16px]">
+                    <span className="text-xs text-muted sm:text-sm">{day(o.createdAt)}</span>
+                    <span className="order-3 col-span-2 min-w-0 truncate text-sm sm:order-none sm:col-span-1">
+                      <span className="font-medium">{o.number}</span>
+                      <span className="text-muted"> · {n} article{n > 1 ? "s" : ""} · {o.items.map((i) => i.name).join(", ")}</span>
+                    </span>
+                    <span className="hidden sm:block">
+                      <StatusBadge status={o.status} />
+                    </span>
+                    <span className="text-right text-sm font-medium">
+                      {formatPrice(o.total)}
+                      <span className="ml-2 sm:hidden">
+                        <StatusBadge status={o.status} />
+                      </span>
+                    </span>
+                    <span aria-hidden className="hidden text-muted sm:block">›</span>
+                  </Link>
+                </li>
+              );
+            })}
+            {list.length === 0 && <li className="p-6 text-center text-sm text-muted">Aucune commande ne correspond.</li>}
+          </ul>
+          <Pagination page={paged.page} pages={paged.pages} onChange={paged.setPage} total={paged.total} perPage={PER_PAGE} scrollTo="historique" />
+        </section>
+      )}
     </div>
   );
 }
