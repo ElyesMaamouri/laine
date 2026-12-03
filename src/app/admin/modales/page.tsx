@@ -4,7 +4,7 @@ import { useState } from "react";
 import AdminShell, { useAdmin } from "@/components/admin/AdminShell";
 import Field from "@/components/Field";
 import ImageUpload from "@/components/admin/ImageUpload";
-import { deletePopup, savePopup, togglePopup } from "../actions";
+import { deletePopup, loadDemoPopups, savePopup, togglePopup } from "../actions";
 import { FREQUENCIES, PAGE_PRESETS, popupLive, type Popup } from "@/lib/popups";
 import { parisToday } from "@/lib/promos";
 
@@ -20,7 +20,6 @@ const blank = (): Popup => ({
   updatedAt: "",
 });
 
-const pageLabel = (r: string) => PAGE_PRESETS.find(([v]) => v === r)?.[1] ?? r;
 const fr = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric" });
 
 export default function Page() {
@@ -40,6 +39,12 @@ function Popups() {
   const [preview, setPreview] = useState(false);
   if (!data) return null;
   const today = parisToday();
+  const { categories } = data.catalog;
+  const pageLabel = (r: string) =>
+    r.startsWith("cat:")
+      ? `Catégorie ${categories.find((c) => c.slug === r.slice(4))?.name ?? r.slice(4)}`
+      : PAGE_PRESETS.find(([v]) => v === r)?.[1] ?? r;
+  const isCustom = (r: string) => !r.startsWith("cat:") && !PAGE_PRESETS.some(([v]) => v === r);
 
   const set = <K extends keyof Popup>(k: K, v: Popup[K]) => editing && setEditing({ ...editing, [k]: v });
   const togglePage = (r: string) =>
@@ -78,6 +83,18 @@ function Popups() {
             className="ml-auto rounded-full bg-ink px-4 py-2 text-sm text-paper hover:bg-black"
           >
             + Nouvelle modale
+          </button>
+          <button
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              await loadDemoPopups();
+              setBusy(false);
+              await reload();
+            }}
+            className="rounded-full border border-line bg-white px-4 py-2 text-sm hover:border-ink disabled:opacity-50"
+          >
+            Générer 3 modales d&apos;exemple
           </button>
         </div>
 
@@ -171,10 +188,20 @@ function Popups() {
                   </label>
                 ))}
               </div>
-              {editing.pages.filter((r) => !PAGE_PRESETS.some(([v]) => v === r)).length > 0 && (
+              <p className="mb-1 mt-3 text-sm font-medium">Catégories</p>
+              <p className="mb-1.5 text-xs text-muted">La page de la catégorie et les fiches de ses produits.</p>
+              <div className="grid max-h-40 grid-cols-2 gap-1 overflow-y-auto">
+                {categories.map((c) => (
+                  <label key={c.slug} className="flex items-center gap-2 rounded-lg px-2 py-1 text-sm hover:bg-mist">
+                    <input type="checkbox" checked={editing.pages.includes(`cat:${c.slug}`)} onChange={() => togglePage(`cat:${c.slug}`)} />
+                    {c.name}
+                  </label>
+                ))}
+              </div>
+              {editing.pages.filter(isCustom).length > 0 && (
                 <div className="mt-2 flex flex-wrap gap-1.5">
                   {editing.pages
-                    .filter((r) => !PAGE_PRESETS.some(([v]) => v === r))
+                    .filter(isCustom)
                     .map((r) => (
                       <span key={r} className="flex items-center gap-1 rounded-full bg-mist px-2.5 py-1 text-xs">
                         {r}

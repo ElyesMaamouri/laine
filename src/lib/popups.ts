@@ -13,7 +13,8 @@ export type Popup = {
   ctaHref?: string;
   /**
    * Pages ciblées : "*" (toutes), "/" (accueil), "/produit/*", "/categorie/*", "/categorie/femme",
-   * "/panier", "/pages/*"… (une adresse exacte, ou un préfixe terminé par « * »)
+   * "/panier", "/pages/*"… (une adresse exacte, ou un préfixe terminé par « * »),
+   * ou "cat:<slug>" : la page de cette catégorie et les fiches de ses produits
    */
   pages: string[];
   /** affichage après N secondes */
@@ -45,9 +46,19 @@ export const FREQUENCIES: Record<Popup["frequency"], string> = {
   always: "À chaque page vue",
 };
 
-export function matchesPage(popup: Pick<Popup, "pages">, path: string) {
+/**
+ * La modale doit-elle s'afficher sur cette adresse ?
+ * `productTags` donne les catégories d'un produit (pour les règles « cat:… » sur les fiches produit).
+ */
+export function matchesPage(popup: Pick<Popup, "pages">, path: string, productTags?: (id: string) => string[] | undefined) {
   return popup.pages.some((rule) => {
     if (rule === "*") return true;
+    if (rule.startsWith("cat:")) {
+      const slug = rule.slice(4);
+      if (path === `/categorie/${slug}`) return true;
+      const m = path.match(/^\/produit\/([^/?#]+)/);
+      return !!m && !!productTags?.(decodeURIComponent(m[1]))?.includes(slug);
+    }
     if (rule.endsWith("*")) return path.startsWith(rule.slice(0, -1));
     return path === rule || path === `${rule}/`;
   });
@@ -64,6 +75,46 @@ export function popupLive(p: Popup, today: string) {
 export function cleanRule(r: string) {
   const t = r.trim();
   if (t === "*") return t;
+  if (/^cat:[a-z0-9-]{1,60}$/.test(t)) return t;
   if (!t.startsWith("/") || t.startsWith("//") || /\s/.test(t)) return null;
   return t.slice(0, 120);
+}
+
+/** Trois modales d'exemple (textes vrais pour la boutique : pas de fausse promo ni de faux compteur) */
+export function demoPopups(categorySlug: string, categoryName: string): Omit<Popup, "id" | "updatedAt">[] {
+  return [
+    {
+      name: "Exemple · Bienvenue (accueil)",
+      title: "Essayez avant d'acheter",
+      text: "Activez votre caméra sur une fiche produit pour voir le pull sur vous en direct, avant de choisir votre taille.",
+      ctaLabel: "Voir les pulls",
+      ctaHref: "/#collection",
+      pages: ["/"],
+      delay: 3,
+      frequency: "session",
+      active: true,
+    },
+    {
+      name: `Exemple · Catégorie ${categoryName}`,
+      title: `Collection ${categoryName}`,
+      text: "Cliquez sur les pastilles pour voir chaque coloris, puis essayez le modèle en direct avec votre caméra.",
+      ctaLabel: "Voir toute la collection",
+      ctaHref: `/categorie/${categorySlug}`,
+      pages: [`cat:${categorySlug}`],
+      delay: 4,
+      frequency: "session",
+      active: true,
+    },
+    {
+      name: "Exemple · Rassurance panier",
+      title: "Paiement à la livraison",
+      text: "Vous ne payez qu'à la réception de votre colis.",
+      ctaLabel: "Suivre une commande",
+      ctaHref: "/suivi",
+      pages: ["/panier"],
+      delay: 2,
+      frequency: "once",
+      active: true,
+    },
+  ];
 }

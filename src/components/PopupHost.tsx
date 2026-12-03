@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { matchesPage, type Popup } from "@/lib/popups";
+import { useCatalog } from "./CatalogProvider";
 
 /** Clé de mémorisation : change si la modale est modifiée (elle se réaffiche alors) */
 const keyOf = (p: Popup) => `laine:popup:${p.id}:${p.updatedAt}`;
@@ -30,12 +31,13 @@ function remember(p: Popup) {
 /** Affiche la première modale active qui cible la page courante (pas dans l'admin) */
 export default function PopupHost({ popups }: { popups: Popup[] }) {
   const path = usePathname();
+  const { getProduct } = useCatalog();
   const [open, setOpen] = useState<Popup | null>(null);
   const closeBtn = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (path.startsWith("/admin")) return;
-    const p = popups.find((x) => matchesPage(x, path) && !seen(x));
+    const p = popups.find((x) => matchesPage(x, path, (id) => getProduct(id)?.tags) && !seen(x));
     if (!p) return;
     const t = setTimeout(() => {
       remember(p);
@@ -45,7 +47,7 @@ export default function PopupHost({ popups }: { popups: Popup[] }) {
       clearTimeout(t);
       setOpen(null);
     };
-  }, [path, popups]);
+  }, [path, popups, getProduct]);
 
   useEffect(() => {
     if (!open) return;

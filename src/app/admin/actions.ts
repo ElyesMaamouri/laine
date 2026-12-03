@@ -818,6 +818,19 @@ export async function savePopup(input: Popup): Promise<Result> {
   return { ok: true };
 }
 
+/** Ajoute 3 modales d'exemple (accueil, une catégorie, panier) */
+export async function loadDemoPopups(): Promise<Result> {
+  await guard("contenu");
+  const { demoPopups } = await import("@/lib/popups");
+  await write((d) => {
+    const cat = d.catalog.categories.find((c) => c.slug === "col-roule") ?? d.catalog.categories[0];
+    const now = new Date().toISOString();
+    for (const p of demoPopups(cat?.slug ?? "femme", cat?.name ?? "Femme")) d.popups.push({ ...p, id: crypto.randomUUID(), updatedAt: now });
+  });
+  updateTag(CATALOG_TAG);
+  return { ok: true };
+}
+
 export async function deletePopup(id: string): Promise<Result> {
   await guard("contenu");
   const before = await read((d) => new Set(d.popups.map((x) => x.image).filter((x): x is string => !!x)));
@@ -846,7 +859,7 @@ async function cleanPopupImages(before: Set<string>) {
     for (const p of d.popups) if (p.image) s.add(p.image);
     return s;
   });
-  await Promise.all([...before].filter((u) => !used.has(u)).map(removeUpload));
+  await Promise.all([...before].filter((u) => !used.has(u) && isUploadUrl(u)).map(removeUpload));
 }
 
 /* ---------------- soldes par catégorie ---------------- */
