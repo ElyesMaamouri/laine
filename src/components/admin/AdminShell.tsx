@@ -11,6 +11,13 @@ type AdminData = Awaited<ReturnType<typeof getAdminData>>;
 const Ctx = createContext<{ data: AdminData | null; reload: () => Promise<void> }>({ data: null, reload: async () => {} });
 export const useAdmin = () => useContext(Ctx);
 
+/**
+ * Données gardées en mémoire entre les pages de l'admin : le menu et le contenu s'affichent
+ * tout de suite en changeant de page, puis sont actualisés en arrière-plan.
+ * (Vidé par le rechargement complet à la déconnexion.)
+ */
+let cached: AdminData | null = null;
+
 const NAV = [
   ["/admin", "Tableau de bord", "▦"],
   ["/admin/produits", "Produits", "◫"],
@@ -30,16 +37,18 @@ export default function AdminShell({ title, action, children }: { title: string;
   const router = useRouter();
   const path = usePathname();
   const search = useSearchParams();
-  const [data, setData] = useState<AdminData | null>(null);
-  const [allowed, setAllowed] = useState<boolean | null>(null);
+  const [data, setData] = useState<AdminData | null>(cached);
+  const [allowed, setAllowed] = useState<boolean | null>(cached ? true : null);
   const [menu, setMenu] = useState(false);
 
   const reload = useCallback(async () => {
     try {
       const d = await getAdminData();
       applySettings(d.settings); // devise à jour dans l'admin juste après un changement
+      cached = d;
       setData(d);
     } catch {
+      cached = null;
       router.replace("/admin/connexion");
     }
   }, [router]);
@@ -47,6 +56,7 @@ export default function AdminShell({ title, action, children }: { title: string;
   useEffect(() => {
     adminCheck().then((ok) => {
       setAllowed(ok);
+      if (!ok) cached = null;
       if (!ok) router.replace(`/admin/connexion?suite=${encodeURIComponent(path ?? "/admin")}`);
       else reload();
     });
