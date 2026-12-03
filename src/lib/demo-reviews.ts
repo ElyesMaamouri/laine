@@ -1,6 +1,7 @@
 /**
  * Avis de démonstration : écrits au nom des clients fictifs (@example.com),
  * uniquement sur des produits de leurs commandes LIVRÉES, comme un vrai avis vérifié.
+ * Environ 78 % publiés, 14 % en attente de modération, 8 % refusés (hors sujet).
  * Marqués `demo: true` pour pouvoir tous les retirer d'un clic dans /admin/avis.
  */
 import type { Order, Review, User } from "./server/db";
@@ -32,6 +33,20 @@ const TEXTS: Record<number, string[]> = {
   2: ["Déçu par la tenue après deux lavages, il s'est un peu déformé.", "La teinte ne correspond pas tout à fait à la photo."],
 };
 
+/** Avis que la modération refuserait : hors sujet (livreur, site) ou contenu publicitaire */
+const REFUSED = [
+  "Le livreur est arrivé en retard et n'a pas sonné, très mécontent du transporteur !!!",
+  "Code promo pour d'autres boutiques en message privé, contactez-moi.",
+  "Je n'ai pas encore porté le pull, je mettrai un avis plus tard.",
+  "Nul nul nul",
+  "Le site plante sur mon téléphone quand j'ouvre la caméra.",
+];
+
+/** Répartition réaliste des statuts : la plupart publiés, quelques-uns à modérer ou refusés */
+function statusOf(roll: number): Review["status"] {
+  return roll < 0.78 ? "publié" : roll < 0.92 ? "en attente" : "refusé";
+}
+
 /** Avis pour une partie des articles livrés des clients avec compte (un avis par client et par produit) */
 export function demoReviews(orders: Order[], users: User[], existing: Review[], share = 0.35, seed = 99): Review[] {
   const r = rng(seed);
@@ -50,6 +65,7 @@ export function demoReviews(orders: Order[], users: User[], existing: Review[], 
       done.add(key);
       const roll = r();
       const rating = roll < 0.58 ? 5 : roll < 0.86 ? 4 : roll < 0.96 ? 3 : 2;
+      const status = statusOf(r());
       const [first, last = ""] = u.name.split(" ");
       const at = Math.min(Date.now(), delivered + (1 + r() * 12) * 86400000);
       out.push({
@@ -58,8 +74,8 @@ export function demoReviews(orders: Order[], users: User[], existing: Review[], 
         userId: u.id,
         author: `${first} ${last.charAt(0)}.`.trim(),
         rating,
-        text: pick(TEXTS[rating]),
-        status: "publié",
+        text: status === "refusé" ? pick(REFUSED) : pick(TEXTS[rating]),
+        status,
         createdAt: new Date(at).toISOString(),
         demo: true,
       });

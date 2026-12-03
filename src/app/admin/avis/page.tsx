@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import AdminShell, { useAdmin } from "@/components/admin/AdminShell";
 import Pagination, { usePaged } from "@/components/Pagination";
 import { Stars } from "@/components/ProductReviews";
@@ -62,20 +61,15 @@ function Reviews() {
               <div className="flex items-center gap-3">
                 <Stars value={r.rating} />
                 {data.catalog.products.some((p) => p.id === r.productId) ? (
-                  <span className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                    <a
-                      href={`/produit/${r.productId}#avis`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-sm font-medium underline-offset-2 hover:underline"
-                      title="Voir le produit et ses avis sur la boutique"
-                    >
-                      {productName(r.productId)} ↗
-                    </a>
-                    <Link href={`/admin/produits/${r.productId}`} className="text-xs text-muted underline underline-offset-2 hover:text-ink">
-                      Modifier le produit
-                    </Link>
-                  </span>
+                  <a
+                    href={`/produit/${r.productId}#avis`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-sm font-medium underline-offset-2 hover:underline"
+                    title="Voir le produit et ses avis sur la boutique"
+                  >
+                    {productName(r.productId)} ↗
+                  </a>
                 ) : (
                   <span className="text-sm font-medium">{productName(r.productId)}</span>
                 )}
@@ -123,8 +117,8 @@ function Reviews() {
           <button
             onClick={async () => {
               const r = await addDemoReviews();
-              setMsg(r.ok ? `${r.added} avis de démo ajoutés et publiés.` : r.error);
-              setFilter("publié");
+              setMsg(r.ok ? `${r.added} avis de démo ajoutés (publiés, en attente et refusés).` : r.error);
+              setFilter("en attente");
               await reload();
             }}
             className="rounded-full bg-ink px-4 py-2 text-xs text-paper hover:bg-black"
