@@ -28,3 +28,10 @@ export async function getHome() {
   cacheTag(CATALOG_TAG);
   return read((d) => d.home);
 }
+
+/** Pages d'information (CGV, mentions légales…) */
+export async function getPages() {
+  "use cache";
+  cacheTag(CATALOG_TAG);
+  return read((d) => d.pages);
+}

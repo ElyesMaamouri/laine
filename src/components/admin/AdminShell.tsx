@@ -4,13 +4,9 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { adminCheck, adminLogout, getAdminData } from "@/app/admin/actions";
-import type { Catalog } from "@/lib/categories";
-import type { AdminUser, Order, Review } from "@/lib/server/db";
-import type { PromoCode } from "@/lib/promos";
-import type { HomeSection } from "@/lib/home";
-import { applySettings, type StoreSettings } from "@/lib/settings";
+import { applySettings } from "@/lib/settings";
 
-type AdminData = { catalog: Catalog; orders: Order[]; promos: PromoCode[]; home: HomeSection[]; settings: StoreSettings; reviews: Review[]; users: AdminUser[] };
+type AdminData = Awaited<ReturnType<typeof getAdminData>>;
 const Ctx = createContext<{ data: AdminData | null; reload: () => Promise<void> }>({ data: null, reload: async () => {} });
 export const useAdmin = () => useContext(Ctx);
 
@@ -22,6 +18,7 @@ const NAV = [
   ["/admin/clients", "Clients", "☺"],
   ["/admin/promos", "Codes promo", "%"],
   ["/admin/accueil", "Page d'accueil", "⌂"],
+  ["/admin/pages", "Pages (CGV…)", "§"],
   ["/admin/avis", "Avis clients", "★"],
   ["/admin/parametres", "Paramètres", "⚙"],
 ] as const;

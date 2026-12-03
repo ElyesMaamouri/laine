@@ -13,6 +13,7 @@ import type { Catalog, Category } from "@/lib/categories";
 import { checkPromoInput, type PromoCode } from "@/lib/promos";
 import type { HomeSection } from "@/lib/home";
 import type { StoreSettings } from "@/lib/settings";
+import { defaultPages, PAGE_SLUG, type InfoPage } from "@/lib/pages";
 import { isUploadUrl, removeUpload } from "@/lib/server/uploads";
 
 type Result = { ok: true } | { ok: false; error: string };
@@ -81,7 +82,16 @@ export async function adminCheck() {
 
 /* ---------------- lecture ---------------- */
 
-export async function getAdminData(): Promise<{ catalog: Catalog; orders: Order[]; promos: PromoCode[]; home: HomeSection[]; settings: StoreSettings; reviews: Review[]; users: AdminUser[] }> {
+export async function getAdminData(): Promise<{
+  catalog: Catalog;
+  orders: Order[];
+  promos: PromoCode[];
+  home: HomeSection[];
+  settings: StoreSettings;
+  reviews: Review[];
+  users: AdminUser[];
+  pages: InfoPage[];
+}> {
   await guard();
   return read((d) => ({
     catalog: d.catalog,
@@ -92,6 +102,7 @@ export async function getAdminData(): Promise<{ catalog: Catalog; orders: Order[
     reviews: [...d.reviews].reverse(),
     // eslint-disable-next-line @typescript-eslint/no-unused-vars -- on retire le mot de passe haché
     users: d.users.map(({ passwordHash, ...u }) => u).reverse(),
+    pages: d.pages,
   }));
 }
 
@@ -509,4 +520,104 @@ export async function deleteCustomer(id: string): Promise<Result> {
     return d.users.length < n;
   });
   return found ? { ok: true } : { ok: false, error: "Client introuvable." };
+}
+
+/* ---------------- pages d'information ---------------- */
+
+export async function savePage(input: Omit<InfoPage, "updatedAt">, originalSlug: string | null): Promise<Result & { slug?: string }> {
+  await guard();
+  const title = String(input.title ?? "").trim().slice(0, 120);
+  const content = String(input.content ?? "").slice(0, 60000);
+  const slug = String(input.slug ?? "").trim().toLowerCase();
+  if (!title) return { ok: false, error: "Donnez un titre à la page." };
+  if (!PAGE_SLUG.test(slug)) return { ok: false, error: "Adresse invalide : lettres minuscules, chiffres et tirets (ex : conditions-de-vente)." };
+  if (!content.trim()) return { ok: false, error: "Le contenu est vide." };
+  const r = await write((d): Result => {
+    if (slug !== originalSlug && d.pages.some((p) => p.slug === slug)) return { ok: false, error: "Une page utilise déjà cette adresse." };
+    const page: InfoPage = { slug, title, content, inFooter: !!input.inFooter, updatedAt: new Date().toISOString() };
+    const i = originalSlug === null ? -1 : d.pages.findIndex((p) => p.slug === originalSlug);
+    if (i >= 0) d.pages[i] = page;
+    else d.pages.push(page);
+    return { ok: true };
+  });
+  if (r.ok) updateTag(CATALOG_TAG);
+  return r.ok ? { ok: true, slug } : r;
+}
+
+export async function deletePage(slug: string): Promise<Result> {
+  await guard();
+  await write((d) => {
+    d.pages = d.pages.filter((p) => p.slug !== slug);
+  });
+  updateTag(CATALOG_TAG);
+  return { ok: true };
+}
+
+/** Déplace une page dans l'ordre du pied de page */
+export async function movePage(slug: string, dir: -1 | 1): Promise<Result> {
+  await guard();
+  await write((d) => {
+    const i = d.pages.findIndex((p) => p.slug === slug);
+    const j = i + dir;
+    if (i < 0 || j < 0 || j >= d.pages.length) return;
+    [d.pages[i], d.pages[j]] = [d.pages[j], d.pages[i]];
+  });
+  updateTag(CATALOG_TAG);
+  return { ok: true };
+}
+
+/** Ajoute les modèles manquants (CGV, mentions légales…) sans toucher aux pages existantes */
+export async function restoreDefaultPages(): Promise<Result & { added?: number }> {
+  await guard();
+  const added = await write((d) => {
+    const missing = defaultPages().filter((p) => !d.pages.some((x) => x.slug === p.slug));
+    d.pages.push(...missing);
+    return missing.length;
+  });
+  updateTag(CATALOG_TAG);
+  return { ok: true, added };
+}
+
+/* ---------------- grand jeu de démo ---------------- */
+
+/**
+ * Ajoute 300 produits, 120 clients (90 avec compte) et 900 commandes sur 12 mois.
+ * Rien d'existant n'est modifié ; les produits / clients déjà présents (même identifiant / e-mail) sont ignorés.
+ */
+export async function loadBigDemo(): Promise<Result & { added?: { products: number; customers: number; accounts: number; orders: number; categories: number } }> {
+  await guard();
+  const demo = await import("@/lib/demo-data");
+  const xl = await import("@/lib/demo-xl");
+  const added = await write((d) => {
+    // catégories des packs de démo, pour que les nouveaux produits soient bien classés
+    const cats = [...demo.demoCategories, ...demo.demoCategories2].filter((c) => !d.catalog.categories.some((x) => x.slug === c.slug));
+    d.catalog.categories.push(...structuredClone(cats));
+    const prods = xl.xlProducts().filter((p) => !d.catalog.products.some((x) => x.id === p.id));
+    d.catalog.products.push(...prods);
+
+    const people = xl.xlCustomers();
+    let accounts = 0;
+    const withIds = people.map((c) => {
+      let u = d.users.find((x) => x.email === c.email);
+      if (!u && c.account) {
+        u = xl.xlUser(c);
+        d.users.push(u);
+        accounts++;
+      }
+      return { ...c, userId: u?.id ?? null };
+    });
+
+    const maxNum = d.orders.reduce((m, o) => Math.max(m, Number(o.number.replace(/\D/g, "")) || 0), 1000);
+    const orders = xl.xlOrders(d.catalog.products, withIds, 900, maxNum + 1);
+    d.orders.push(...orders);
+    d.orders.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    // un compte ne peut pas être plus récent que sa première commande
+    for (const u of d.users) {
+      const first = d.orders.find((o) => o.userId === u.id);
+      if (first && first.createdAt < u.createdAt) u.createdAt = new Date(Date.parse(first.createdAt) - 86400000 * 3).toISOString();
+    }
+    return { products: prods.length, customers: people.length, accounts, orders: orders.length, categories: cats.length };
+  });
+  updateTag(CATALOG_TAG);
+  return { ok: true, added };
 }

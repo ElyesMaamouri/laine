@@ -120,13 +120,13 @@ export const demoProducts: Product[] = [
 
 /* ---------------- commandes fictives ---------------- */
 
-const FIRST = ["Camille", "Lucas", "Léa", "Hugo", "Chloé", "Nathan", "Manon", "Louis", "Inès", "Gabriel", "Sarah", "Jules", "Emma", "Adam", "Lina", "Thomas", "Jade", "Yanis", "Clara", "Rayan"];
-const LAST = ["Martin", "Bernard", "Dubois", "Petit", "Durand", "Leroy", "Moreau", "Simon", "Laurent", "Lefebvre", "Michel", "Garcia", "Roux", "Fournier", "Girard"];
-const CITIES: [string, string][] = [["Paris", "75011"], ["Lyon", "69003"], ["Marseille", "13006"], ["Toulouse", "31000"], ["Nantes", "44000"], ["Bordeaux", "33000"], ["Lille", "59000"], ["Strasbourg", "67000"], ["Nice", "06000"], ["Rennes", "35000"], ["Montpellier", "34000"]];
-const STREETS = ["rue de la République", "avenue Jean Jaurès", "rue Victor Hugo", "boulevard Pasteur", "rue des Lilas", "place du Marché", "rue Nationale", "allée des Tilleuls"];
+export const FIRST = ["Camille", "Lucas", "Léa", "Hugo", "Chloé", "Nathan", "Manon", "Louis", "Inès", "Gabriel", "Sarah", "Jules", "Emma", "Adam", "Lina", "Thomas", "Jade", "Yanis", "Clara", "Rayan"];
+export const LAST = ["Martin", "Bernard", "Dubois", "Petit", "Durand", "Leroy", "Moreau", "Simon", "Laurent", "Lefebvre", "Michel", "Garcia", "Roux", "Fournier", "Girard"];
+export const CITIES: [string, string][] = [["Paris", "75011"], ["Lyon", "69003"], ["Marseille", "13006"], ["Toulouse", "31000"], ["Nantes", "44000"], ["Bordeaux", "33000"], ["Lille", "59000"], ["Strasbourg", "67000"], ["Nice", "06000"], ["Rennes", "35000"], ["Montpellier", "34000"]];
+export const STREETS = ["rue de la République", "avenue Jean Jaurès", "rue Victor Hugo", "boulevard Pasteur", "rue des Lilas", "place du Marché", "rue Nationale", "allée des Tilleuls"];
 
 /** Générateur pseudo-aléatoire reproductible */
-function rng(seed: number) {
+export function rng(seed: number) {
   let s = seed >>> 0;
   return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32);
 }
@@ -196,7 +196,7 @@ const T = (id: string, name: string, swatch: string, tint = swatch): V => ({ id,
 const F = (id: string, name: string, swatch: string, filter: string, tint?: string): V => ({ id, name, swatch, filter, ...(tint ? { tint } : {}) });
 
 /** Palettes réutilisables (recoloration des 3 photos de base) */
-const P = {
+export const P = {
   neutresRond: [T("ecru", "Écru", "#ece1c8", "#f2e6cc"), T("gris-clair", "Gris clair", "#c4c2bf", "#cfccc8"), T("camel", "Camel", "#b98656", "#c8915a"), T("noir", "Noir", "#2b2b2d", "#3a3a3d")],
   vivesRond: [T("rouge", "Rouge", "#c0392b", "#d0473a"), T("jaune", "Jaune soleil", "#e3b23c", "#eec04a"), T("bleu-roi", "Bleu roi", "#2f55b0", "#3b63c2"), T("vert-gazon", "Vert gazon", "#4f9a4a", "#5eab57")],
   pastelsRond: [T("rose", "Rose poudré", "#e2aea8", "#eeb0a8"), T("lilas", "Lilas", "#b3a1cc", "#bfaedb"), T("bleu-ciel", "Bleu ciel", "#93bde3", "#a2c8ec"), T("menthe", "Menthe", "#9fd0bd", "#acdcc9")],
@@ -242,7 +242,7 @@ const SPECS: Spec[] = [
   ["col-roule-chine-promo", "Col roulé chiné Promo", "Mixte · Laine", 69, "colRoule", P.colRoule, ["femme", "homme", "col-roule", "promotions", "grosse-maille"], "70% laine, 30% alpaga", { oldPrice: 99, badge: "-30%" }],
 ];
 
-const DESC: Record<Product["garment"], string> = {
+export const DESC: Record<Product["garment"], string> = {
   blanc: "Maille douce et régulière, col rond côtelé, bas et poignets bord-côte. Une coupe droite et confortable, facile à porter tous les jours.",
   colV: "Tricot côtelé souple et grand col V, épaules légèrement tombantes. Se porte aussi bien sur un t-shirt que sur une chemise.",
   colRoule: "Col roulé généreux et maille chaude, bords côtes. Un indispensable de la saison froide, sobre et élégant.",

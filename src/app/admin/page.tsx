@@ -5,7 +5,7 @@ import AdminShell, { useAdmin } from "@/components/admin/AdminShell";
 import StatusBadge from "@/components/admin/StatusBadge";
 import { formatPrice } from "@/lib/products";
 import { useState } from "react";
-import { loadDemoData } from "./actions";
+import { loadBigDemo, loadDemoData } from "./actions";
 import { RevenueChart, StatusChart, TopProductsChart } from "@/components/admin/Charts";
 
 /** Bouton qui ajoute produits, catégories et commandes de démo (sans rien écraser) */
@@ -47,6 +47,30 @@ function DemoLoader() {
       </button>
       <button onClick={() => run(0)} disabled={busy} className="mt-2 w-full text-xs text-muted underline underline-offset-2 hover:text-ink disabled:opacity-50">
         Catalogue et codes promo seulement (sans commandes)
+      </button>
+      <button
+        onClick={async () => {
+          if (!confirm("Ajouter le grand jeu de démo : 300 produits, 120 clients (90 avec compte) et 900 commandes sur 12 mois ? Rien d'existant ne sera modifié.")) return;
+          setBusy(true);
+          setMsg("");
+          try {
+            const r = await loadBigDemo();
+            if (!r.ok) setMsg(r.error);
+            else {
+              const a = r.added!;
+              setMsg(`Ajouté : ${a.products} produit(s), ${a.customers} client(s) dont ${a.accounts} nouveau(x) compte(s), ${a.orders} commande(s).`);
+              await reload();
+            }
+          } catch {
+            setMsg("Échec, rechargez la page et réessayez.");
+          } finally {
+            setBusy(false);
+          }
+        }}
+        disabled={busy}
+        className="mt-3 w-full rounded-lg border border-dashed border-ink/40 px-4 py-3 text-sm hover:border-ink disabled:opacity-50"
+      >
+        {busy ? "Chargement…" : "Grand jeu de démo (300 produits, 120 clients, 900 commandes)"}
       </button>
       {msg && <p className="mt-2 text-xs text-muted">{msg}</p>}
     </div>

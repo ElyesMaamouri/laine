@@ -10,6 +10,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { gzipSync } from "node:zlib";
 import { createInterface } from "node:readline/promises";
 
 const root = process.cwd();
@@ -106,5 +107,6 @@ if (existing && !process.argv.includes("--force")) {
   }
 }
 
-await redis(["SET", KEY, json]);
+// même format compressé que src/lib/server/db.ts
+await redis(["SET", KEY, "gz:" + gzipSync(json).toString("base64")]);
 console.log("✓ Base envoyée sur Upstash Redis. Redéployez ou attendez ~15 min pour que le cache du catalogue se rafraîchisse.");

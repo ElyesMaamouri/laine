@@ -7,12 +7,14 @@
 import "server-only";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { gunzipSync, gzipSync } from "node:zlib";
 import { seedProducts } from "../products";
 import { seedCategories, type Catalog } from "../categories";
 import { hasRedis, redis } from "./redis";
 import type { PromoCode } from "../promos";
 import { withDefaults, type HomeSection } from "../home";
 import { applySettings, defaultSettings, type StoreSettings } from "../settings";
+import { defaultPages, type InfoPage } from "../pages";
 
 export type User = {
   id: string;
@@ -81,7 +83,7 @@ export type Review = {
 export const ORDER_STATUSES = ["nouvelle", "confirmée", "expédiée", "livrée", "annulée"] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 
-export type Data = { users: User[]; orders: Order[]; catalog: Catalog; promos: PromoCode[]; home: HomeSection[]; settings: StoreSettings; reviews: Review[] };
+export type Data = { users: User[]; orders: Order[]; catalog: Catalog; promos: PromoCode[]; home: HomeSection[]; settings: StoreSettings; reviews: Review[]; pages: InfoPage[] };
 
 const FILE = path.join(process.cwd(), "data", "db.json");
 let queue: Promise<unknown> = Promise.resolve();
@@ -101,7 +103,7 @@ async function load(): Promise<Data> {
   let d: Partial<Data> = {};
   try {
     const raw = hasRedis() ? await redis<string | null>(["GET", REDIS_KEY]) : await readFile(FILE, "utf8");
-    if (raw) d = JSON.parse(raw);
+    if (raw) d = JSON.parse(unpack(raw));
   } catch (e) {
     // en ligne, une erreur Redis doit se voir ; en local, fichier absent = premier lancement
     if (hasRedis()) throw e;
@@ -115,12 +117,23 @@ async function load(): Promise<Data> {
     home: withDefaults(d.home),
     settings: applyAndReturn(d.settings),
     reviews: d.reviews ?? [],
+    // pages d'information : modèles de départ tant que l'admin n'en a pas enregistré
+    pages: d.pages ?? defaultPages(),
   };
 }
 
+/**
+ * En ligne, le document est compressé (gzip + base64, préfixe « gz: ») : ~10 fois plus petit,
+ * ce qui reste loin des limites de taille d'Upstash même avec des milliers de commandes.
+ * Les anciennes valeurs non compressées sont toujours lues.
+ */
+const GZ = "gz:";
+const pack = (json: string) => GZ + gzipSync(json).toString("base64");
+export const unpack = (raw: string) => (raw.startsWith(GZ) ? gunzipSync(Buffer.from(raw.slice(GZ.length), "base64")).toString("utf8") : raw);
+
 async function save(data: Data) {
   if (hasRedis()) {
-    await redis(["SET", REDIS_KEY, JSON.stringify(data)]);
+    await redis(["SET", REDIS_KEY, pack(JSON.stringify(data))]);
     return;
   }
   await mkdir(path.dirname(FILE), { recursive: true });

@@ -6,7 +6,7 @@ import { AuthProvider } from "@/components/AuthProvider";
 import { FavoritesProvider } from "@/components/Favorites";
 import Header from "@/components/Header";
 import Link from "next/link";
-import { getCatalog, getSettings } from "@/lib/server/catalog";
+import { getCatalog, getPages, getSettings } from "@/lib/server/catalog";
 import { applySettings } from "@/lib/settings";
 import { CatalogProvider } from "@/components/CatalogProvider";
 import { formatPrice } from "@/lib/products";
@@ -21,7 +21,7 @@ export const metadata: Metadata = {
 };
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
-  const [catalog, settings] = await Promise.all([getCatalog(), getSettings()]);
+  const [catalog, settings, pages] = await Promise.all([getCatalog(), getSettings(), getPages()]);
   applySettings(settings);
   const { categories } = catalog;
   return (
@@ -71,6 +71,13 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
                   <li>Livraison {formatPrice(shippingFee())}, offerte au-delà de {formatPrice(freeShippingAbove())}</li>
                   <li>Paiement à la livraison</li>
                   <li><Link href="/#faq" className="hover:text-ink">Questions fréquentes</Link></li>
+                  {pages
+                    .filter((p) => p.inFooter)
+                    .map((p) => (
+                      <li key={p.slug}>
+                        <Link href={`/pages/${p.slug}`} className="hover:text-ink">{p.title}</Link>
+                      </li>
+                    ))}
                 </ul>
               </div>
             </div>
