@@ -14,11 +14,9 @@ export default function CollectionFilter({ title = "La collection pulls" }: { ti
   const [shown, setShown] = useState(PAGE);
   const cat = categories.find((c) => c.slug === active);
   const list = cat ? products.filter((p) => p.tags.includes(cat.slug)) : products;
-  // une carte par coloris ; on alterne les modèles pour varier les 6 premières cartes
-  const perProduct = list.map((p) => p.variants.map((v) => ({ p, v })));
-  const cards = Array.from({ length: Math.max(0, ...perProduct.map((x) => x.length)) }, (_, i) =>
-    perProduct.flatMap((x) => (x[i] ? [x[i]] : [])),
-  ).flat();
+  // une carte par modèle : tous les coloris sont proposés en pastilles sur la carte
+  const cards = list.filter((p) => p.variants.length > 0).map((p) => ({ p, v: p.variants[0] }));
+  const colors = cards.reduce((n, c) => n + c.p.variants.length, 0);
 
   const chip = (slug: string | null, label: string) => {
     const on = active === slug;
@@ -45,7 +43,7 @@ export default function CollectionFilter({ title = "La collection pulls" }: { ti
       <div className="mb-6 flex items-end justify-between">
         <h2 className="font-display text-3xl">{title}</h2>
         <p key={active ?? "tout"} className="animate-fade-up text-sm text-muted">
-          {list.length} modèle{list.length > 1 ? "s" : ""} · {cards.length} coloris
+          {cards.length} modèle{cards.length > 1 ? "s" : ""} · {colors} coloris
         </p>
       </div>
 
@@ -65,7 +63,7 @@ export default function CollectionFilter({ title = "La collection pulls" }: { ti
         {cards.length === 0 && <p className="col-span-full text-muted">Aucun pull dans cette catégorie pour le moment.</p>}
         {cards.slice(0, shown).map(({ p, v }, i) => (
           // les cartes ajoutées par « Voir plus » s'animent en cascade à partir de 0
-          <div key={`${p.id}-${v.id}`} className="animate-fade-up" style={{ animationDelay: `${(i % PAGE) * 60}ms` }}>
+          <div key={p.id} className="animate-fade-up" style={{ animationDelay: `${(i % PAGE) * 60}ms` }}>
             <ProductCard p={p} v={v} />
           </div>
         ))}

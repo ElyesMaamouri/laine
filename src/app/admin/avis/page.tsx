@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import AdminShell, { useAdmin } from "@/components/admin/AdminShell";
 import Pagination, { usePaged } from "@/components/Pagination";
 import { Stars } from "@/components/ProductReviews";
@@ -60,7 +61,24 @@ function Reviews() {
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-3">
                 <Stars value={r.rating} />
-                <span className="text-sm font-medium">{productName(r.productId)}</span>
+                {data.catalog.products.some((p) => p.id === r.productId) ? (
+                  <span className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                    <a
+                      href={`/produit/${r.productId}#avis`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-sm font-medium underline-offset-2 hover:underline"
+                      title="Voir le produit et ses avis sur la boutique"
+                    >
+                      {productName(r.productId)} ↗
+                    </a>
+                    <Link href={`/admin/produits/${r.productId}`} className="text-xs text-muted underline underline-offset-2 hover:text-ink">
+                      Modifier le produit
+                    </Link>
+                  </span>
+                ) : (
+                  <span className="text-sm font-medium">{productName(r.productId)}</span>
+                )}
               </div>
               <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium capitalize ${STYLE[r.status]}`}>{r.status}</span>
             </div>
