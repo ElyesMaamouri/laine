@@ -6,7 +6,7 @@ import { AuthProvider } from "@/components/AuthProvider";
 import { FavoritesProvider } from "@/components/Favorites";
 import Header from "@/components/Header";
 import Link from "next/link";
-import { getCatalog, getPages, getSettings } from "@/lib/server/catalog";
+import { getCatalog, getPages, getReviewStats, getSettings } from "@/lib/server/catalog";
 import { applySettings } from "@/lib/settings";
 import { CatalogProvider } from "@/components/CatalogProvider";
 import { formatPrice } from "@/lib/products";
@@ -21,14 +21,14 @@ export const metadata: Metadata = {
 };
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
-  const [catalog, settings, pages] = await Promise.all([getCatalog(), getSettings(), getPages()]);
+  const [catalog, settings, pages, stats] = await Promise.all([getCatalog(), getSettings(), getPages(), getReviewStats()]);
   applySettings(settings);
   const { categories } = catalog;
   return (
     // data-scroll-behavior : Next garde le défilement fluide sans l'appliquer aux changements de page
     <html lang="fr" data-scroll-behavior="smooth" className={`${body.variable} ${display.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col">
-        <CatalogProvider catalog={catalog} settings={settings}>
+        <CatalogProvider catalog={catalog} settings={settings} ratings={stats.ratings}>
         <AuthProvider>
         <FavoritesProvider>
         <CartProvider>

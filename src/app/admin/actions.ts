@@ -446,6 +446,7 @@ export async function moderateReview(id: string, status: Review["status"]): Prom
     if (r) r.status = status;
     return !!r;
   });
+  updateTag(CATALOG_TAG); // notes affichées sur la boutique
   return found ? { ok: true } : { ok: false, error: "Avis introuvable." };
 }
 
@@ -454,6 +455,7 @@ export async function deleteReview(id: string): Promise<Result> {
   await write((d) => {
     d.reviews = d.reviews.filter((r) => r.id !== id);
   });
+  updateTag(CATALOG_TAG);
   return { ok: true };
 }
 
@@ -654,4 +656,31 @@ export async function updateGuestCustomer(email: string, input: CustomerInput): 
   });
   if ("error" in res) return { ok: false, error: res.error! };
   return { ok: true, email: c.email, count: res.count };
+}
+
+/* ---------------- avis de démo ---------------- */
+
+/** Ajoute des avis publiés au nom des clients fictifs, sur leurs commandes livrées */
+export async function addDemoReviews(): Promise<Result & { added?: number }> {
+  await guard();
+  const { demoReviews } = await import("@/lib/demo-reviews");
+  const added = await write((d) => {
+    const fake = d.users.filter((u) => u.email.endsWith("@example.com"));
+    const list = demoReviews(d.orders, fake, d.reviews);
+    d.reviews.push(...list);
+    return list.length;
+  });
+  updateTag(CATALOG_TAG);
+  return added ? { ok: true, added } : { ok: false, error: "Aucune commande livrée de client fictif : chargez d'abord le grand jeu de démo." };
+}
+
+export async function removeDemoReviews(): Promise<Result & { removed?: number }> {
+  await guard();
+  const removed = await write((d) => {
+    const n = d.reviews.length;
+    d.reviews = d.reviews.filter((r) => !r.demo);
+    return n - d.reviews.length;
+  });
+  updateTag(CATALOG_TAG);
+  return { ok: true, removed };
 }

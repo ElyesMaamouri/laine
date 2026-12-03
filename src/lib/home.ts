@@ -16,6 +16,7 @@ export type SectionData = {
   featured: { title: string; text: string; productIds: string[] };
   collection: { title: string };
   faq: { title: string; items: QA[] };
+  reviews: { title: string; text: string };
 };
 
 export type SectionType = keyof SectionData;
@@ -31,6 +32,7 @@ export const SECTION_LABELS: Record<SectionType, string> = {
   featured: "Sélection du moment (produits choisis)",
   collection: "La collection (filtres)",
   faq: "Questions fréquentes",
+  reviews: "Avis clients (avis publiés)",
 };
 
 export const defaultHome: HomeSection[] = [
@@ -114,6 +116,12 @@ export const defaultHome: HomeSection[] = [
   },
   { id: "collection", type: "collection", visible: true, data: { title: "La collection pulls" } },
   {
+    id: "reviews",
+    type: "reviews",
+    visible: true,
+    data: { title: "Ils portent Lainé", text: "Avis vérifiés : seuls les clients ayant reçu leur pull peuvent le noter." },
+  },
+  {
     id: "faq",
     type: "faq",
     visible: true,
@@ -137,6 +145,12 @@ export const defaultHome: HomeSection[] = [
 export function withDefaults(saved: HomeSection[] | undefined): HomeSection[] {
   if (!saved?.length) return structuredClone(defaultHome);
   const out = [...saved];
-  for (const d of defaultHome) if (!out.some((s) => s.id === d.id)) out.push(structuredClone(d));
+  // une section ajoutée dans une nouvelle version se place avant la section qui la suit par défaut
+  defaultHome.forEach((d, i) => {
+    if (out.some((s) => s.id === d.id)) return;
+    const next = defaultHome.slice(i + 1).find((n) => out.some((s) => s.id === n.id));
+    const at = next ? out.findIndex((s) => s.id === next.id) : out.length;
+    out.splice(at, 0, structuredClone(d));
+  });
   return out;
 }

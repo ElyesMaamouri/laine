@@ -8,8 +8,10 @@ import ProductCard from "@/components/ProductCard";
 import CollectionFilter from "@/components/CollectionFilter";
 import Countdown from "@/components/Countdown";
 import { CameraIcon } from "@/components/Icons";
+import { Stars } from "@/components/ProductReviews";
+import type { ReviewStats } from "@/lib/review-stats";
 
-type Ctx = { products: Product[]; categories: Category[] };
+type Ctx = { products: Product[]; categories: Category[]; reviews?: ReviewStats };
 
 /** « 2026-11-30T23:59 » saisi en heure de Paris → instant ISO (gère l'heure d'été) */
 export function parisToIso(local: string) {
@@ -286,6 +288,55 @@ function Faq({ d }: { d: SectionData["faq"] }) {
   );
 }
 
+/** Avis publiés : note moyenne + derniers avis 4-5 étoiles (la section disparaît sans avis) */
+function Reviews({ d, products, reviews }: { d: SectionData["reviews"] } & Ctx) {
+  if (!reviews || reviews.count === 0) return null;
+  const items = reviews.highlights.filter((r) => products.some((p) => p.id === r.productId)).slice(0, 6);
+  if (!items.length) return null;
+  return (
+    <section className="mx-auto mt-20 max-w-7xl px-4 sm:px-6">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="max-w-xl">
+          <h2 className="font-display text-3xl">{d.title}</h2>
+          {d.text && <p className="mt-2 text-muted">{d.text}</p>}
+        </div>
+        <div className="flex items-center gap-3 rounded-2xl border border-line bg-white px-5 py-3">
+          <span className="font-display text-4xl">{reviews.average.toLocaleString("fr-FR")}</span>
+          <span>
+            <Stars value={reviews.average} label={`Note moyenne ${reviews.average} sur 5`} />
+            <span className="block text-xs text-muted">{reviews.count} avis vérifiés</span>
+          </span>
+        </div>
+      </div>
+      <div className="mt-8 flex snap-x gap-4 overflow-x-auto pb-4 md:grid md:grid-cols-3 md:overflow-visible">
+        {items.map((r) => {
+          const p = products.find((x) => x.id === r.productId)!;
+          return (
+            <figure key={r.id} className="flex w-[80%] shrink-0 snap-start flex-col rounded-2xl border border-line bg-white p-6 md:w-auto">
+              <Stars value={r.rating} />
+              <blockquote className="mt-3 flex-1 text-[15px] leading-relaxed">« {r.text} »</blockquote>
+              <figcaption className="mt-5 flex items-center gap-3 border-t border-line pt-4">
+                <Link href={`/produit/${p.id}#avis`} className="h-14 w-12 shrink-0 overflow-hidden rounded-lg bg-mist">
+                  <ProductImage p={p} v={p.variants[0]} width={120} height={150} pad={0.06} />
+                </Link>
+                <span className="min-w-0 text-sm">
+                  <span className="block font-medium">{r.author}</span>
+                  <Link href={`/produit/${p.id}#avis`} className="block truncate text-xs text-muted hover:text-ink hover:underline">
+                    {p.name}
+                  </Link>
+                </span>
+                <span className="ml-auto text-[11px] text-muted">
+                  {new Date(r.createdAt).toLocaleDateString("fr-FR", { month: "short", year: "numeric" })}
+                </span>
+              </figcaption>
+            </figure>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
 /** Affiche une section selon son type */
 export function HomeSectionView({ s, ...ctx }: { s: HomeSection } & Ctx) {
   switch (s.type) {
@@ -307,5 +358,7 @@ export function HomeSectionView({ s, ...ctx }: { s: HomeSection } & Ctx) {
       return <Collection d={s.data} />;
     case "faq":
       return <Faq d={s.data} />;
+    case "reviews":
+      return <Reviews d={s.data} {...ctx} />;
   }
 }

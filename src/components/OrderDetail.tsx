@@ -2,9 +2,9 @@
 
 import OrderTimeline from "./OrderTimeline";
 import Totals from "./Totals";
-import { formatPrice } from "@/lib/products";
 import { whatsappLink } from "@/lib/settings";
 import { useCatalog } from "./CatalogProvider";
+import OrderItem from "./OrderItem";
 
 type Status = "nouvelle" | "confirmée" | "expédiée" | "livrée" | "annulée";
 
@@ -39,14 +39,10 @@ export default function OrderDetail({ order }: { order: PublicOrder }) {
       </section>
 
       <section className="rounded-2xl border border-line bg-white p-6">
-        <ul className="mb-5 space-y-2 text-sm">
+        <h2 className="font-medium">Articles</h2>
+        <ul className="mb-5 divide-y divide-line">
           {order.items.map((i) => (
-            <li key={`${i.productId}-${i.variantId}-${i.size}`} className="flex justify-between gap-3">
-              <span>
-                {i.qty} × {i.name} <span className="text-muted">· {i.variant} · {i.size}</span>
-              </span>
-              <span>{formatPrice(i.lineTotal)}</span>
-            </li>
+            <OrderItem key={`${i.productId}-${i.variantId}-${i.size}`} line={i} />
           ))}
         </ul>
         <Totals subtotal={order.subtotal} discount={order.discount} promoCode={order.promoCode} shipping={order.shipping} total={order.total} />

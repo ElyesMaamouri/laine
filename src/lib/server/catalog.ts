@@ -35,3 +35,11 @@ export async function getPages() {
   cacheTag(CATALOG_TAG);
   return read((d) => d.pages);
 }
+
+/** Notes moyennes par produit + avis mis en avant (uniquement les avis publiés) */
+export async function getReviewStats() {
+  "use cache";
+  cacheTag(CATALOG_TAG);
+  const { reviewStats } = await import("../review-stats");
+  return read((d) => reviewStats(d.reviews));
+}

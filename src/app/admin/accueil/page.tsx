@@ -183,6 +183,17 @@ function SectionForm({ s, onChange, products, categories }: { s: HomeSection; on
       );
     case "collection":
       return <Field label="Titre" value={s.data.title} onChange={(e) => onChange({ title: e.target.value })} />;
+    case "reviews":
+      return (
+        <div className="space-y-4">
+          <Field label="Titre" value={s.data.title} onChange={(e) => onChange({ ...s.data, title: e.target.value })} />
+          <Field label="Texte" textarea value={s.data.text} onChange={(e) => onChange({ ...s.data, text: e.target.value })} />
+          <p className="text-xs text-muted">
+            Affiche la note moyenne et les derniers avis 4-5 étoiles publiés (modération dans « Avis clients »). La section est masquée tant
+            qu&apos;aucun avis n&apos;est publié.
+          </p>
+        </div>
+      );
     case "faq":
       return (
         <div className="space-y-4">

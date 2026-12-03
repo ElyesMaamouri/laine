@@ -12,7 +12,7 @@ import { CameraIcon } from "./Icons";
 import { FavButton } from "./Favorites";
 import ProductReviews from "./ProductReviews";
 import { WhatsAppIcon } from "./OrderDetail";
-import { useCatalog } from "./CatalogProvider";
+import { CardRating, useCatalog } from "./CatalogProvider";
 import { whatsappLink } from "@/lib/settings";
 
 const TryOnModal = dynamic(() => import("./TryOnModal"), { ssr: false });
@@ -89,6 +89,9 @@ export default function ProductView({ product }: { product: Product }) {
           <p className="text-xs uppercase tracking-widest text-muted">{product.category}</p>
           <h1 className="mt-2 font-display text-4xl leading-tight">{product.name}</h1>
           <p className="mt-1 text-muted">{product.tagline}</p>
+          <a href="#avis" className="inline-block hover:underline">
+            <CardRating productId={product.id} />
+          </a>
           <div className="mt-4 flex items-baseline gap-3">
             <span className="text-2xl">{formatPrice(product.price)}</span>
             {product.oldPrice && <span className="text-muted line-through">{formatPrice(product.oldPrice)}</span>}

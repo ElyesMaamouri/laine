@@ -78,6 +78,8 @@ export type Review = {
   text: string;
   status: "en attente" | "publié" | "refusé";
   createdAt: string;
+  /** avis de démonstration (clients fictifs), supprimables d'un clic */
+  demo?: boolean;
 };
 
 export const ORDER_STATUSES = ["nouvelle", "confirmée", "expédiée", "livrée", "annulée"] as const;

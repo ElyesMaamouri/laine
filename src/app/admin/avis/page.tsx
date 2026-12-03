@@ -4,7 +4,7 @@ import { useState } from "react";
 import AdminShell, { useAdmin } from "@/components/admin/AdminShell";
 import Pagination, { usePaged } from "@/components/Pagination";
 import { Stars } from "@/components/ProductReviews";
-import { deleteReview, moderateReview } from "../actions";
+import { addDemoReviews, deleteReview, moderateReview, removeDemoReviews } from "../actions";
 import type { Review } from "@/lib/server/db";
 
 const STYLE: Record<Review["status"], string> = {
@@ -24,6 +24,7 @@ export default function Page() {
 function Reviews() {
   const { data, reload } = useAdmin();
   const [filter, setFilter] = useState<Review["status"] | "tous">("en attente");
+  const [msg, setMsg] = useState("");
   const reviews = data?.reviews ?? [];
   const list = reviews.filter((r) => filter === "tous" || r.status === filter);
   const paged = usePaged(list, 10, filter);
@@ -66,7 +67,8 @@ function Reviews() {
             <p className="mt-3 text-sm leading-relaxed">{r.text}</p>
             <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
               <span className="text-xs text-muted">
-                {r.author} · {new Date(r.createdAt).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })} · achat vérifié
+                {r.author} · {new Date(r.createdAt).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })} ·{" "}
+                {r.demo ? "avis de démo (client fictif)" : "achat vérifié"}
               </span>
               <div className="flex gap-2 text-sm">
                 {r.status !== "publié" && (
@@ -92,6 +94,41 @@ function Reviews() {
         {list.length === 0 && <li className="rounded-2xl border border-line bg-white p-8 text-center text-sm text-muted">Aucun avis {filter !== "tous" ? filter : ""}.</li>}
       </ul>
       <Pagination page={paged.page} pages={paged.pages} onChange={paged.setPage} total={paged.total} perPage={10} />
+
+      <div className="rounded-2xl border border-dashed border-line p-5 text-sm">
+        <p className="font-medium">Avis de démonstration</p>
+        <p className="mt-1 text-xs text-muted">
+          Avis écrits au nom des clients fictifs (@example.com), seulement sur des pulls de leurs commandes livrées. À retirer avant d&apos;ouvrir la
+          boutique à de vrais clients.
+        </p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <button
+            onClick={async () => {
+              const r = await addDemoReviews();
+              setMsg(r.ok ? `${r.added} avis de démo ajoutés et publiés.` : r.error);
+              setFilter("publié");
+              await reload();
+            }}
+            className="rounded-full bg-ink px-4 py-2 text-xs text-paper hover:bg-black"
+          >
+            Ajouter des avis de démo
+          </button>
+          {reviews.some((r) => r.demo) && (
+            <button
+              onClick={async () => {
+                if (!confirm("Supprimer tous les avis de démo ?")) return;
+                const r = await removeDemoReviews();
+                setMsg(`${r.removed ?? 0} avis de démo supprimés.`);
+                await reload();
+              }}
+              className="rounded-full border border-line px-4 py-2 text-xs hover:border-ink"
+            >
+              Retirer tous les avis de démo ({reviews.filter((r) => r.demo).length})
+            </button>
+          )}
+        </div>
+        {msg && <p className="mt-2 text-xs text-muted">{msg}</p>}
+      </div>
     </div>
   );
 }

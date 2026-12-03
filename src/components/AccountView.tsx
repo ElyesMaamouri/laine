@@ -8,6 +8,7 @@ import Pagination, { usePaged } from "./Pagination";
 import { useAuth } from "./AuthProvider";
 import { formatPrice } from "@/lib/products";
 import OrderTimeline from "./OrderTimeline";
+import { OrderThumb, type OrderLine } from "./OrderItem";
 import Field from "./Field";
 
 type Status = "nouvelle" | "confirmée" | "expédiée" | "livrée" | "annulée";
@@ -18,7 +19,7 @@ type OrderRow = {
   createdAt: string;
   status: Status;
   history?: { status: Status; at: string }[];
-  items: { qty: number; name: string }[];
+  items: OrderLine[];
 };
 
 export default function AccountView() {
@@ -138,12 +139,24 @@ function Orders({ orders }: { orders: OrderRow[] }) {
                   <div className="flex flex-wrap items-baseline justify-between gap-3">
                     <div className="min-w-0">
                       <p className="font-medium">Commande {o.number}</p>
-                      <p className="truncate text-xs text-muted">
-                        {day(o.createdAt, "long")} · {o.items.map((i) => `${i.qty} × ${i.name}`).join(", ")}
-                      </p>
+                      <p className="text-xs text-muted">Passée le {day(o.createdAt, "long")}</p>
                     </div>
                     <p className="font-medium">{formatPrice(o.total)}</p>
                   </div>
+                  <ul className="mt-3 space-y-2">
+                    {o.items.map((i) => (
+                      <li key={`${i.productId}-${i.variantId}-${i.size}`} className="flex items-center gap-3 text-sm">
+                        <OrderThumb line={i} className="h-12 w-10" />
+                        <span className="min-w-0">
+                          <span className="block truncate">{i.name}</span>
+                          <span className="text-xs text-muted">
+                            {i.variant} · Taille {i.size}
+                            {i.qty > 1 ? ` · ×${i.qty}` : ""}
+                          </span>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
                   <div className="mt-4">
                     <OrderTimeline status={o.status} createdAt={o.createdAt} history={o.history} compact />
                   </div>
@@ -202,7 +215,9 @@ function Orders({ orders }: { orders: OrderRow[] }) {
                     <span className="text-xs text-muted sm:text-sm">{day(o.createdAt)}</span>
                     <span className="order-3 col-span-2 min-w-0 truncate text-sm sm:order-none sm:col-span-1">
                       <span className="font-medium">{o.number}</span>
-                      <span className="text-muted"> · {n} article{n > 1 ? "s" : ""} · {o.items.map((i) => i.name).join(", ")}</span>
+                      <span className="text-muted">
+                        {" "}· {n} article{n > 1 ? "s" : ""} · {o.items.map((i) => `${i.name} (${i.variant}, ${i.size})`).join(", ")}
+                      </span>
                     </span>
                     <span className="hidden sm:block">
                       <StatusBadge status={o.status} />

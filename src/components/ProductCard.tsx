@@ -2,6 +2,7 @@ import Link from "next/link";
 import ProductImage from "./ProductImage";
 import { CameraIcon } from "./Icons";
 import { FavButton } from "./Favorites";
+import { CardRating } from "./CatalogProvider";
 import { formatPrice, type Product, type Variant } from "@/lib/products";
 
 export default function ProductCard({ p, v }: { p: Product; v: Variant }) {
@@ -23,6 +24,7 @@ export default function ProductCard({ p, v }: { p: Product; v: Variant }) {
           <p className="text-xs text-muted">
             {v.name} · {p.variants.length} coloris
           </p>
+          <CardRating productId={p.id} />
         </div>
         <div className="text-right text-sm">
           <p>{formatPrice(p.price)}</p>
