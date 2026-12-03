@@ -6,7 +6,9 @@ import { AuthProvider } from "@/components/AuthProvider";
 import { FavoritesProvider } from "@/components/Favorites";
 import Header from "@/components/Header";
 import Link from "next/link";
-import { getCatalog, getPages, getReviewStats, getSettings } from "@/lib/server/catalog";
+import { Suspense } from "react";
+import PopupHost from "@/components/PopupHost";
+import { getCatalog, getPages, getPopups, getReviewStats, getSettings } from "@/lib/server/catalog";
 import { applySettings } from "@/lib/settings";
 import { CatalogProvider } from "@/components/CatalogProvider";
 import { formatPrice } from "@/lib/products";
@@ -21,7 +23,7 @@ export const metadata: Metadata = {
 };
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
-  const [catalog, settings, pages, stats] = await Promise.all([getCatalog(), getSettings(), getPages(), getReviewStats()]);
+  const [catalog, settings, pages, stats, popups] = await Promise.all([getCatalog(), getSettings(), getPages(), getReviewStats(), getPopups()]);
   applySettings(settings);
   const { categories } = catalog;
   return (
@@ -85,6 +87,11 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
               Lainé · Boutique de démonstration · <Link href="/credits" className="hover:text-ink">Crédits photos</Link>
             </div>
           </footer>
+          {popups.length > 0 && (
+            <Suspense fallback={null}>
+              <PopupHost popups={popups} />
+            </Suspense>
+          )}
         </CartProvider>
         </FavoritesProvider>
         </AuthProvider>

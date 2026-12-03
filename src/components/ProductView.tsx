@@ -95,6 +95,7 @@ export default function ProductView({ product }: { product: Product }) {
           <div className="mt-4 flex items-baseline gap-3">
             <span className="text-2xl">{formatPrice(product.price)}</span>
             {product.oldPrice && <span className="text-muted line-through">{formatPrice(product.oldPrice)}</span>}
+            {product.sale && <span className="rounded-full bg-clay/10 px-2.5 py-0.5 text-xs font-medium text-clay">{product.sale}</span>}
           </div>
 
           <div className="mt-8">

@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 
-export type PublicUser = { id: string; name: string; email: string };
+export type PublicUser = { id: string; name: string; email: string; phone?: string; address?: string; city?: string; zip?: string };
 
 type AuthCtx = {
   user: PublicUser | null;

@@ -15,6 +15,9 @@ import type { PromoCode } from "../promos";
 import { withDefaults, type HomeSection } from "../home";
 import { applySettings, defaultSettings, type StoreSettings } from "../settings";
 import { defaultPages, type InfoPage } from "../pages";
+import type { Permission } from "../permissions";
+import type { Popup } from "../popups";
+import type { Sale } from "../sales";
 
 export type User = {
   id: string;
@@ -30,6 +33,19 @@ export type User = {
   /** note interne, visible seulement dans l'admin */
   note?: string;
 };
+
+/** Employé de l'administration (droits limités, choisis par le propriétaire) */
+export type Staff = {
+  id: string;
+  name: string;
+  email: string;
+  passwordHash: string;
+  permissions: Permission[];
+  active: boolean;
+  createdAt: string;
+  lastLoginAt?: string;
+};
+export type AdminStaff = Omit<Staff, "passwordHash">;
 
 /** Client tel qu'envoyé à l'admin : jamais le mot de passe haché */
 export type AdminUser = Omit<User, "passwordHash">;
@@ -85,7 +101,7 @@ export type Review = {
 export const ORDER_STATUSES = ["nouvelle", "confirmée", "expédiée", "livrée", "annulée"] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 
-export type Data = { users: User[]; orders: Order[]; catalog: Catalog; promos: PromoCode[]; home: HomeSection[]; settings: StoreSettings; reviews: Review[]; pages: InfoPage[] };
+export type Data = { users: User[]; orders: Order[]; catalog: Catalog; promos: PromoCode[]; home: HomeSection[]; settings: StoreSettings; reviews: Review[]; pages: InfoPage[]; staff: Staff[]; popups: Popup[]; sales: Sale[] };
 
 const FILE = path.join(process.cwd(), "data", "db.json");
 let queue: Promise<unknown> = Promise.resolve();
@@ -121,6 +137,9 @@ async function load(): Promise<Data> {
     reviews: d.reviews ?? [],
     // pages d'information : modèles de départ tant que l'admin n'en a pas enregistré
     pages: d.pages ?? defaultPages(),
+    staff: d.staff ?? [],
+    popups: d.popups ?? [],
+    sales: d.sales ?? [],
   };
 }
 

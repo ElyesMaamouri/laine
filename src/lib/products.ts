@@ -32,6 +32,8 @@ export type Product = {
   sizes: string[];
   /** photos supplémentaires de la fiche produit (porté, détails…) */
   photos?: string[];
+  /** nom des soldes appliquées (ajouté à l'affichage, jamais enregistré) */
+  sale?: string;
 };
 
 const SIZES = ["XS", "S", "M", "L", "XL"];

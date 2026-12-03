@@ -1,6 +1,7 @@
 import { read, write, type Order } from "@/lib/server/db";
 import { currentUser } from "@/lib/server/auth";
 import { priceLines, type LineInput } from "@/lib/pricing";
+import { applySales } from "@/lib/sales";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const PHONE = /^[+\d][\d\s.-]{7,18}$/;
@@ -36,7 +37,7 @@ export async function POST(req: Request) {
         qty: Number(i.qty ?? 1) || 1,
       }))
     : [];
-  const catalogProducts = await read((d) => d.catalog.products);
+  const catalogProducts = await read((d) => applySales(d.catalog.products, d.sales));
   const priced = priceLines(lines, catalogProducts);
   if (priced.items.length === 0) errors.items = "Votre commande est vide.";
   if (Object.keys(errors).length) return Response.json({ errors }, { status: 400 });
@@ -46,7 +47,7 @@ export async function POST(req: Request) {
   const result = await write((d) => {
     // le code promo est revérifié ici, au moment d'enregistrer (dates, minimum, utilisations)
     const promo = promoCode ? d.promos.find((p) => p.code === promoCode) : null;
-    const final = priceLines(lines, d.catalog.products, promo);
+    const final = priceLines(lines, applySales(d.catalog.products, d.sales), promo);
     if (promoCode && !final.promoCode) return { error: final.promoError ?? "Ce code promo n'est pas valable." };
     if (promo && final.promoCode) promo.uses += 1;
     const { promoError: _ignored, ...totals } = final;

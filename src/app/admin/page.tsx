@@ -17,6 +17,8 @@ export default function AdminHome() {
 function Dashboard() {
   const { data } = useAdmin();
   if (!data) return null;
+  // employé sans le droit « Tableau de bord » : accueil simple, sans chiffres
+  if (!data.me.permissions.includes("tableau")) return <Welcome name={data.me.name} />;
   const { orders, catalog } = data;
   const valid = orders.filter((o) => o.status !== "annulée");
   const revenue = valid.reduce((s, o) => s + o.total, 0);
@@ -77,6 +79,15 @@ function Dashboard() {
           </div>
         </section>
       </div>
+    </div>
+  );
+}
+
+function Welcome({ name }: { name: string }) {
+  return (
+    <div className="max-w-xl rounded-2xl border border-line bg-white p-8">
+      <p className="font-display text-3xl">Bonjour {name.split(" ")[0]}</p>
+      <p className="mt-2 text-sm text-muted">Utilisez le menu pour accéder aux sections auxquelles vous avez accès.</p>
     </div>
   );
 }

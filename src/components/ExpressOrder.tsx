@@ -25,7 +25,15 @@ export default function ExpressOrder({ product, variant, size, onMissingSize }: 
   useEffect(() => {
     if (!user) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- pré-remplissage unique quand la session arrive
-    setCustomer((c) => ({ ...c, name: c.name || user.name, email: c.email || user.email }));
+    setCustomer((c) => ({
+      ...c,
+      name: c.name || user.name,
+      email: c.email || user.email,
+      phone: c.phone || user.phone || "",
+      address: c.address || user.address || "",
+      city: c.city || user.city || "",
+      zip: c.zip || user.zip || "",
+    }));
   }, [user]);
 
   const line = { productId: product.id, variantId: variant.id, size: size ?? product.sizes[0], qty };

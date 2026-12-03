@@ -6,13 +6,25 @@ import "server-only";
 import { cacheTag } from "next/cache";
 import { read } from "./db";
 import type { Catalog } from "../categories";
+import { applySales } from "../sales";
+import { parisToday } from "../promos";
+import { popupLive } from "../popups";
 
 export const CATALOG_TAG = "catalog";
 
+/** Catalogue public : prix soldés appliqués (le cache se renouvelle de lui-même, ~15 min, pour suivre les dates) */
 export async function getCatalog(): Promise<Catalog> {
   "use cache";
   cacheTag(CATALOG_TAG);
-  return read((d) => d.catalog);
+  return read((d) => ({ ...d.catalog, products: applySales(d.catalog.products, d.sales) }));
+}
+
+/** Modales actives aujourd'hui (le filtrage par page se fait côté navigateur) */
+export async function getPopups() {
+  "use cache";
+  cacheTag(CATALOG_TAG);
+  const today = parisToday();
+  return read((d) => d.popups.filter((p) => popupLive(p, today)));
 }
 
 /** Paramètres de la boutique (devise, WhatsApp, livraison) */

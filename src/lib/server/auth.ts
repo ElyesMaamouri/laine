@@ -1,5 +1,6 @@
 /** Mots de passe (scrypt) et session par cookie signé (HMAC) */
 import "server-only";
+import { ALL_PERMISSIONS, type AdminMe } from "../permissions";
 import { createHmac, randomBytes, scrypt as _scrypt, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 import { cookies } from "next/headers";
@@ -64,7 +65,16 @@ export async function currentUser(): Promise<User | null> {
   return read((d) => d.users.find((u) => u.id === id) ?? null);
 }
 
-export const publicUser = (u: User) => ({ id: u.id, name: u.name, email: u.email });
+/** Ce que le client voit de son propre compte (jamais le mot de passe haché) */
+export const publicUser = (u: User) => ({
+  id: u.id,
+  name: u.name,
+  email: u.email,
+  phone: u.phone ?? "",
+  address: u.address ?? "",
+  city: u.city ?? "",
+  zip: u.zip ?? "",
+});
 
 /* ------------------------------------------------------------------ */
 /* Administration : un seul compte, défini dans .env.local            */
@@ -102,9 +112,10 @@ export function checkAdminCredentials(email: string, password: string) {
   return okEmail && okPass;
 }
 
-export async function startAdminSession() {
+/** who = "admin" (propriétaire) ou "s-<id>" (employé) */
+export async function startAdminSession(who = "admin") {
   const exp = Math.floor(Date.now() / 1000) + ADMIN_MAX_AGE;
-  const payload = `admin.${exp}`;
+  const payload = `${who}.${exp}`;
   (await cookies()).set(ADMIN_COOKIE, `${payload}.${sign(payload)}`, {
     httpOnly: true,
     sameSite: "strict",
@@ -118,12 +129,24 @@ export async function endAdminSession() {
   (await cookies()).delete(ADMIN_COOKIE);
 }
 
-export async function isAdmin() {
+/** Qui est connecté à l'admin : propriétaire, employé actif, ou personne. Revérifié à chaque appel (un employé désactivé perd l'accès aussitôt). */
+export async function adminIdentity(): Promise<AdminMe | null> {
   const raw = (await cookies()).get(ADMIN_COOKIE)?.value;
-  if (!raw) return false;
+  if (!raw) return null;
   const [who, exp, sig] = raw.split(".");
-  if (who !== "admin" || !exp || !sig) return false;
+  if (!who || !exp || !sig) return null;
   const good = sign(`${who}.${exp}`);
-  if (sig.length !== good.length || !timingSafeEqual(Buffer.from(sig), Buffer.from(good))) return false;
-  return Number(exp) > Date.now() / 1000;
+  if (sig.length !== good.length || !timingSafeEqual(Buffer.from(sig), Buffer.from(good))) return null;
+  if (Number(exp) <= Date.now() / 1000) return null;
+  if (who === "admin") {
+    return { kind: "owner", id: "owner", name: "Propriétaire", email: envValue(process.env.ADMIN_EMAIL) ?? "", permissions: [...ALL_PERMISSIONS] };
+  }
+  if (!who.startsWith("s-")) return null;
+  const s = await read((d) => d.staff.find((x) => x.id === who.slice(2)) ?? null);
+  if (!s || !s.active) return null;
+  return { kind: "staff", id: s.id, name: s.name, email: s.email, permissions: s.permissions.filter((p) => ALL_PERMISSIONS.includes(p)) };
+}
+
+export async function isAdmin() {
+  return !!(await adminIdentity());
 }

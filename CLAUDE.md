@@ -26,6 +26,8 @@ Lire `node_modules/next/dist/docs/` avant d'utiliser une API Next (voir AGENTS.m
 ## Règles métier
 - Prix toujours **recalculés côté serveur** (`priceLines` dans `src/lib/pricing.ts`) ; livraison et devise viennent des **Paramètres** (`src/lib/settings.ts`, `applySettings`).
 - Codes promo : `src/lib/promos.ts` (dates AAAA-MM-JJ, heure de Paris, bornes incluses) ; revérifiés dans `/api/orders`.
+- Soldes par catégorie (sans code) : `src/lib/sales.ts`, appliqués par `applySales` dans `getCatalog()` (boutique) et dans `/api/orders` + `/api/promo` (serveur) ; l'admin garde les prix de base. Prix barré = prix avant soldes.
+- Employés : `src/lib/permissions.ts` (droits par section) ; propriétaire = variables ADMIN_EMAIL/ADMIN_PASSWORD, employés dans `d.staff` ; `guard(droit)` dans chaque action, `getAdminData` ne renvoie que les données autorisées.
 - Avis : uniquement clients connectés avec une commande **livrée** contenant le produit ; publiés après validation (`/admin/avis`).
 - Rattachement d'une commande sans compte : numéro + téléphone (les e-mails ne sont pas vérifiés à l'inscription).
 - Ne jamais afficher d'avis, de compteurs ou de minuteurs inventés (pratiques trompeuses).
@@ -36,6 +38,8 @@ Lire `node_modules/next/dist/docs/` avant d'utiliser une API Next (voir AGENTS.m
 - Admin : `src/app/admin/*` (pages client) + `src/app/admin/actions.ts` (server actions, `guard()` admin) ; cadre `src/components/admin/AdminShell.tsx` (menu `NAV`).
 - Données de démo : `src/lib/demo-data.ts` (bouton « Charger les données de démo ») et `src/lib/demo-xl.ts` (grand jeu : 300 produits, 120 clients, 900 commandes ; comptes fictifs sans mot de passe `passwordHash: "!"`).
 - Pages d'information (CGV, mentions…) : `src/lib/pages.ts` (Markdown simplifié + variables), route `/pages/[slug]`, admin `/admin/pages`.
+- Modales : `src/lib/popups.ts`, affichées par `src/components/PopupHost.tsx` (layout racine, ciblage par adresse, fréquence en sessionStorage/localStorage), admin `/admin/modales`.
+- Profils : client `PATCH /api/auth/me` (Mon compte) ; employé `/admin/profil` (`updateMyProfile`), employés gérés dans `/admin/employes` (propriétaire seul).
 - Commits : **jamais** de ligne `Co-Authored-By` ni de mention de Claude.
 
 ## Habitudes de travail

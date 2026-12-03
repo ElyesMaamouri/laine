@@ -4,8 +4,11 @@
  * Chaque action vérifie la session admin, puis rafraîchit la boutique (updateTag) après modification.
  */
 import { updateTag } from "next/cache";
-import { read, write, ORDER_STATUSES, type AdminUser, type Order, type OrderStatus, type Review } from "@/lib/server/db";
-import { adminConfigProblems, checkAdminCredentials, endAdminSession, hashPassword, isAdmin, startAdminSession } from "@/lib/server/auth";
+import { read, write, ORDER_STATUSES, type AdminStaff, type AdminUser, type Order, type OrderStatus, type Review } from "@/lib/server/db";
+import { adminConfigProblems, adminIdentity, checkAdminCredentials, endAdminSession, hashPassword, startAdminSession, verifyPassword } from "@/lib/server/auth";
+import { ALL_PERMISSIONS, PERMISSIONS, type AdminMe, type Permission } from "@/lib/permissions";
+import { cleanRule, type Popup } from "@/lib/popups";
+import { checkSaleInput, type Sale } from "@/lib/sales";
 import { CATALOG_TAG } from "@/lib/server/catalog";
 import { garments, type GarmentId } from "@/lib/garments";
 import type { Product, Variant } from "@/lib/products";
@@ -42,8 +45,16 @@ async function cleanUploads(before: Set<string>) {
   await Promise.all([...before].filter((u) => !after.has(u)).map(removeUpload));
 }
 
-async function guard() {
-  if (!(await isAdmin())) throw new Error("Session admin expirée, reconnectez-vous.");
+/**
+ * Vérifie la session admin et, si demandé, le droit d'accès de l'employé.
+ * "owner" = réservé au propriétaire (gestion des employés, données de démo).
+ */
+async function guard(need?: Permission | "owner"): Promise<AdminMe> {
+  const me = await adminIdentity();
+  if (!me) throw new Error("Session admin expirée, reconnectez-vous.");
+  if (need === "owner" && me.kind !== "owner") throw new Error("Action réservée au propriétaire de la boutique.");
+  if (need && need !== "owner" && !me.permissions.includes(need)) throw new Error(`Accès refusé : droit « ${PERMISSIONS[need]} » nécessaire.`);
+  return me;
 }
 
 export async function slugify(s: string) {
@@ -67,8 +78,20 @@ export async function adminLogin(email: string, password: string): Promise<Resul
       ok: false,
       error: `Admin non configuré sur le serveur : variable(s) ${missing.join(", ")} manquante(s). Ajoutez-les dans Vercel (Settings → Environment Variables) puis redéployez.`,
     };
-  if (!checkAdminCredentials(String(email), String(password))) return { ok: false, error: "Identifiants incorrects." };
-  await startAdminSession();
+  if (checkAdminCredentials(String(email), String(password))) {
+    await startAdminSession();
+    return { ok: true };
+  }
+  // employés : comptes créés par le propriétaire dans /admin/employes
+  const mail = String(email).trim().toLowerCase();
+  const staff = await read((d) => d.staff.find((x) => x.email === mail) ?? null);
+  if (!staff || !(await verifyPassword(String(password), staff.passwordHash))) return { ok: false, error: "Identifiants incorrects." };
+  if (!staff.active) return { ok: false, error: "Ce compte employé est désactivé. Contactez le propriétaire de la boutique." };
+  await write((d) => {
+    const x = d.staff.find((y) => y.id === staff.id);
+    if (x) x.lastLoginAt = new Date().toISOString();
+  });
+  await startAdminSession(`s-${staff.id}`);
   return { ok: true };
 }
 
@@ -77,12 +100,13 @@ export async function adminLogout() {
 }
 
 export async function adminCheck() {
-  return isAdmin();
+  return !!(await adminIdentity());
 }
 
 /* ---------------- lecture ---------------- */
 
 export async function getAdminData(): Promise<{
+  me: AdminMe;
   catalog: Catalog;
   orders: Order[];
   promos: PromoCode[];
@@ -91,18 +115,28 @@ export async function getAdminData(): Promise<{
   reviews: Review[];
   users: AdminUser[];
   pages: InfoPage[];
+  staff: AdminStaff[];
+  popups: Popup[];
+  sales: Sale[];
 }> {
-  await guard();
+  const me = await guard();
+  const can = (p: Permission) => me.permissions.includes(p);
+  // chaque employé ne reçoit que les données de ses droits
   return read((d) => ({
+    me,
     catalog: d.catalog,
-    orders: [...d.orders].reverse(),
-    promos: d.promos,
-    home: d.home,
+    orders: can("tableau") || can("commandes") || can("clients") ? [...d.orders].reverse() : [],
+    promos: can("promos") ? d.promos : [],
+    home: can("contenu") ? d.home : [],
     settings: d.settings,
-    reviews: [...d.reviews].reverse(),
+    reviews: can("avis") ? [...d.reviews].reverse() : [],
     // eslint-disable-next-line @typescript-eslint/no-unused-vars -- on retire le mot de passe haché
-    users: d.users.map(({ passwordHash, ...u }) => u).reverse(),
-    pages: d.pages,
+    users: can("clients") ? d.users.map(({ passwordHash, ...u }) => u).reverse() : [],
+    pages: can("contenu") ? d.pages : [],
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- idem pour les employés
+    staff: me.kind === "owner" ? d.staff.map(({ passwordHash, ...x }) => x) : [],
+    popups: can("contenu") ? d.popups : [],
+    sales: can("promos") ? d.sales : [],
   }));
 }
 
@@ -125,7 +159,7 @@ function cleanVariant(v: Partial<Variant>, i: number): Variant {
 }
 
 export async function saveProduct(input: Product, originalId: string | null): Promise<Result & { id?: string }> {
-  await guard();
+  await guard("produits");
   const name = String(input.name ?? "").trim().slice(0, 80);
   const price = Number(input.price);
   const oldPrice = input.oldPrice ? Number(input.oldPrice) : undefined;
@@ -195,7 +229,7 @@ export async function saveProduct(input: Product, originalId: string | null): Pr
 }
 
 export async function deleteProduct(id: string): Promise<Result> {
-  await guard();
+  await guard("produits");
   const before = await read((d) => usedUploads(d.catalog, d.home));
   await write((d) => {
     d.catalog.products = d.catalog.products.filter((p) => p.id !== id);
@@ -209,7 +243,7 @@ export async function deleteProduct(id: string): Promise<Result> {
 /* ---------------- catégories ---------------- */
 
 export async function saveCategory(input: Category, originalSlug: string | null): Promise<Result> {
-  await guard();
+  await guard("categories");
   const name = String(input.name ?? "").trim().slice(0, 40);
   if (name.length < 2) return { ok: false, error: "Le nom est obligatoire." };
   const slug = (await slugify(String(input.slug || name))) || "categorie";
@@ -242,7 +276,7 @@ export async function saveCategory(input: Category, originalSlug: string | null)
 }
 
 export async function deleteCategory(slug: string): Promise<Result> {
-  await guard();
+  await guard("categories");
   const before = await read((d) => usedUploads(d.catalog, d.home));
   await write((d) => {
     d.catalog.categories = d.catalog.categories.filter((c) => c.slug !== slug);
@@ -255,7 +289,7 @@ export async function deleteCategory(slug: string): Promise<Result> {
 
 /** Change l'ordre d'affichage d'une catégorie (-1 = monter, +1 = descendre) */
 export async function moveCategory(slug: string, dir: -1 | 1): Promise<Result> {
-  await guard();
+  await guard("categories");
   await write((d) => {
     const list = d.catalog.categories;
     const i = list.findIndex((c) => c.slug === slug);
@@ -276,7 +310,7 @@ export async function moveCategory(slug: string, dir: -1 | 1): Promise<Result> {
 export async function loadDemoData(
   orderCount = 20,
 ): Promise<Result & { added?: { products: number; categories: number; orders: number; promos: number } }> {
-  await guard();
+  await guard("owner");
   const demo = await import("@/lib/demo-data");
   const { demoOrderDrafts } = demo;
   const demoProducts = [...demo.demoProducts, ...demo.demoProducts2];
@@ -323,7 +357,7 @@ export async function loadDemoData(
 /* ---------------- commandes ---------------- */
 
 export async function setOrderStatus(id: string, status: OrderStatus): Promise<Result> {
-  await guard();
+  await guard("commandes");
   if (!ORDER_STATUSES.includes(status)) return { ok: false, error: "Statut invalide." };
   const found = await write((d) => {
     const o = d.orders.find((x) => x.id === id);
@@ -339,7 +373,7 @@ export async function setOrderStatus(id: string, status: OrderStatus): Promise<R
 /* ---------------- codes promo ---------------- */
 
 export async function savePromo(input: PromoCode, originalCode: string | null): Promise<Result> {
-  await guard();
+  await guard("promos");
   const p: PromoCode = {
     code: String(input.code ?? "").trim().toUpperCase(),
     type: input.type === "fixed" ? "fixed" : "percent",
@@ -367,7 +401,7 @@ export async function savePromo(input: PromoCode, originalCode: string | null): 
 }
 
 export async function deletePromo(code: string): Promise<Result> {
-  await guard();
+  await guard("promos");
   await write((d) => {
     d.promos = d.promos.filter((p) => p.code !== code);
   });
@@ -375,7 +409,7 @@ export async function deletePromo(code: string): Promise<Result> {
 }
 
 export async function togglePromo(code: string): Promise<Result> {
-  await guard();
+  await guard("promos");
   await write((d) => {
     const p = d.promos.find((x) => x.code === code);
     if (p) p.active = !p.active;
@@ -386,7 +420,7 @@ export async function togglePromo(code: string): Promise<Result> {
 /* ---------------- page d'accueil ---------------- */
 
 export async function saveHome(sections: HomeSection[]): Promise<Result> {
-  await guard();
+  await guard("contenu");
   if (!Array.isArray(sections) || sections.length > 30) return { ok: false, error: "Données invalides." };
   const { defaultHome } = await import("@/lib/home");
   const types = new Set(defaultHome.map((s) => s.type));
@@ -406,7 +440,7 @@ export async function saveHome(sections: HomeSection[]): Promise<Result> {
 }
 
 export async function resetHome(): Promise<Result> {
-  await guard();
+  await guard("contenu");
   const { defaultHome } = await import("@/lib/home");
   const before = await read((d) => usedUploads(d.catalog, d.home));
   await write((d) => {
@@ -420,7 +454,7 @@ export async function resetHome(): Promise<Result> {
 /* ---------------- paramètres de la boutique ---------------- */
 
 export async function saveSettings(input: StoreSettings): Promise<Result> {
-  await guard();
+  await guard("parametres");
   const { CURRENCIES } = await import("@/lib/settings");
   if (!(input.currency in CURRENCIES)) return { ok: false, error: "Devise invalide." };
   const whatsapp = String(input.whatsapp ?? "").replace(/\D/g, "");
@@ -439,7 +473,7 @@ export async function saveSettings(input: StoreSettings): Promise<Result> {
 /* ---------------- avis clients ---------------- */
 
 export async function moderateReview(id: string, status: Review["status"]): Promise<Result> {
-  await guard();
+  await guard("avis");
   if (!["en attente", "publié", "refusé"].includes(status)) return { ok: false, error: "Statut invalide." };
   const found = await write((d) => {
     const r = d.reviews.find((x) => x.id === id);
@@ -451,7 +485,7 @@ export async function moderateReview(id: string, status: Review["status"]): Prom
 }
 
 export async function deleteReview(id: string): Promise<Result> {
-  await guard();
+  await guard("avis");
   await write((d) => {
     d.reviews = d.reviews.filter((r) => r.id !== id);
   });
@@ -477,7 +511,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 /** Crée (id = null) ou modifie un compte client */
 export async function saveCustomer(input: CustomerInput, id: string | null): Promise<Result & { id?: string }> {
-  await guard();
+  await guard("clients");
   const str = (v: unknown, max: number) => String(v ?? "").trim().slice(0, max);
   const c = {
     name: str(input.name, 80),
@@ -514,7 +548,7 @@ export async function saveCustomer(input: CustomerInput, id: string | null): Pro
 
 /** Supprime un compte client ; ses commandes sont conservées (redeviennent « sans compte ») */
 export async function deleteCustomer(id: string): Promise<Result> {
-  await guard();
+  await guard("clients");
   const found = await write((d) => {
     const n = d.users.length;
     d.users = d.users.filter((u) => u.id !== id);
@@ -527,7 +561,7 @@ export async function deleteCustomer(id: string): Promise<Result> {
 /* ---------------- pages d'information ---------------- */
 
 export async function savePage(input: Omit<InfoPage, "updatedAt">, originalSlug: string | null): Promise<Result & { slug?: string }> {
-  await guard();
+  await guard("contenu");
   const title = String(input.title ?? "").trim().slice(0, 120);
   const content = String(input.content ?? "").slice(0, 60000);
   const slug = String(input.slug ?? "").trim().toLowerCase();
@@ -547,7 +581,7 @@ export async function savePage(input: Omit<InfoPage, "updatedAt">, originalSlug:
 }
 
 export async function deletePage(slug: string): Promise<Result> {
-  await guard();
+  await guard("contenu");
   await write((d) => {
     d.pages = d.pages.filter((p) => p.slug !== slug);
   });
@@ -557,7 +591,7 @@ export async function deletePage(slug: string): Promise<Result> {
 
 /** Déplace une page dans l'ordre du pied de page */
 export async function movePage(slug: string, dir: -1 | 1): Promise<Result> {
-  await guard();
+  await guard("contenu");
   await write((d) => {
     const i = d.pages.findIndex((p) => p.slug === slug);
     const j = i + dir;
@@ -570,7 +604,7 @@ export async function movePage(slug: string, dir: -1 | 1): Promise<Result> {
 
 /** Ajoute les modèles manquants (CGV, mentions légales…) sans toucher aux pages existantes */
 export async function restoreDefaultPages(): Promise<Result & { added?: number }> {
-  await guard();
+  await guard("contenu");
   const added = await write((d) => {
     const missing = defaultPages().filter((p) => !d.pages.some((x) => x.slug === p.slug));
     d.pages.push(...missing);
@@ -587,7 +621,7 @@ export async function restoreDefaultPages(): Promise<Result & { added?: number }
  * Rien d'existant n'est modifié ; les produits / clients déjà présents (même identifiant / e-mail) sont ignorés.
  */
 export async function loadBigDemo(): Promise<Result & { added?: { products: number; customers: number; accounts: number; orders: number; categories: number } }> {
-  await guard();
+  await guard("owner");
   const demo = await import("@/lib/demo-data");
   const xl = await import("@/lib/demo-xl");
   const added = await write((d) => {
@@ -629,7 +663,7 @@ export async function loadBigDemo(): Promise<Result & { added?: { products: numb
  * (commandes sans compte passées avec cet e-mail).
  */
 export async function updateGuestCustomer(email: string, input: CustomerInput): Promise<Result & { email?: string; count?: number }> {
-  await guard();
+  await guard("clients");
   const str = (v: unknown, max: number) => String(v ?? "").trim().slice(0, max);
   const c = {
     name: str(input.name, 80),
@@ -662,7 +696,7 @@ export async function updateGuestCustomer(email: string, input: CustomerInput): 
 
 /** Ajoute des avis publiés au nom des clients fictifs, sur leurs commandes livrées */
 export async function addDemoReviews(): Promise<Result & { added?: number }> {
-  await guard();
+  await guard("avis");
   const { demoReviews } = await import("@/lib/demo-reviews");
   const added = await write((d) => {
     const fake = d.users.filter((u) => u.email.endsWith("@example.com"));
@@ -675,7 +709,7 @@ export async function addDemoReviews(): Promise<Result & { added?: number }> {
 }
 
 export async function removeDemoReviews(): Promise<Result & { removed?: number }> {
-  await guard();
+  await guard("avis");
   const removed = await write((d) => {
     const n = d.reviews.length;
     d.reviews = d.reviews.filter((r) => !r.demo);
@@ -683,4 +717,180 @@ export async function removeDemoReviews(): Promise<Result & { removed?: number }
   });
   updateTag(CATALOG_TAG);
   return { ok: true, removed };
+}
+
+/* ---------------- employés ---------------- */
+
+export type StaffInput = { name: string; email: string; password?: string; permissions: Permission[]; active: boolean };
+
+export async function saveStaff(input: StaffInput, id: string | null): Promise<Result> {
+  await guard("owner");
+  const name = String(input.name ?? "").trim().slice(0, 80);
+  const email = String(input.email ?? "").trim().toLowerCase().slice(0, 120);
+  const permissions = [...new Set((input.permissions ?? []).filter((p) => ALL_PERMISSIONS.includes(p)))];
+  const password = String(input.password ?? "");
+  if (name.length < 2) return { ok: false, error: "Indiquez le nom de l'employé." };
+  if (!EMAIL_RE.test(email)) return { ok: false, error: "Adresse e-mail invalide." };
+  if (!id && password.length < 8) return { ok: false, error: "Mot de passe provisoire : 8 caractères minimum." };
+  if (id && password && password.length < 8) return { ok: false, error: "Nouveau mot de passe : 8 caractères minimum." };
+  if (!permissions.length) return { ok: false, error: "Cochez au moins un droit d'accès." };
+  const owner = (process.env.ADMIN_EMAIL ?? "").trim().replace(/^["']|["']$/g, "").toLowerCase();
+  if (email === owner) return { ok: false, error: "Cet e-mail est celui du propriétaire." };
+  const passwordHash = password ? await hashPassword(password) : null;
+  return write((d): Result => {
+    if (d.staff.some((x) => x.email === email && x.id !== id)) return { ok: false, error: "Un employé utilise déjà cet e-mail." };
+    if (id) {
+      const x = d.staff.find((y) => y.id === id);
+      if (!x) return { ok: false, error: "Employé introuvable." };
+      Object.assign(x, { name, email, permissions, active: !!input.active }, passwordHash ? { passwordHash } : {});
+    } else {
+      d.staff.push({ id: crypto.randomUUID(), name, email, passwordHash: passwordHash!, permissions, active: input.active !== false, createdAt: new Date().toISOString() });
+    }
+    return { ok: true };
+  });
+}
+
+export async function deleteStaff(id: string): Promise<Result> {
+  await guard("owner");
+  await write((d) => {
+    d.staff = d.staff.filter((x) => x.id !== id);
+  });
+  return { ok: true };
+}
+
+/** Profil de l'employé connecté : nom et mot de passe (le propriétaire se gère dans les variables Vercel) */
+export async function updateMyProfile(input: { name: string; currentPassword?: string; newPassword?: string }): Promise<Result> {
+  const me = await guard();
+  if (me.kind === "owner") return { ok: false, error: "Le compte propriétaire se modifie dans les variables ADMIN_EMAIL / ADMIN_PASSWORD (Vercel)." };
+  const name = String(input.name ?? "").trim().slice(0, 80);
+  if (name.length < 2) return { ok: false, error: "Indiquez votre nom." };
+  const newPassword = String(input.newPassword ?? "");
+  let passwordHash: string | undefined;
+  if (newPassword) {
+    if (newPassword.length < 8) return { ok: false, error: "Nouveau mot de passe : 8 caractères minimum." };
+    const current = await read((d) => d.staff.find((x) => x.id === me.id)?.passwordHash ?? "");
+    if (!(await verifyPassword(String(input.currentPassword ?? ""), current))) return { ok: false, error: "Mot de passe actuel incorrect." };
+    passwordHash = await hashPassword(newPassword);
+  }
+  await write((d) => {
+    const x = d.staff.find((y) => y.id === me.id);
+    if (x) Object.assign(x, { name }, passwordHash ? { passwordHash } : {});
+  });
+  return { ok: true };
+}
+
+/* ---------------- modales ---------------- */
+
+export async function savePopup(input: Popup): Promise<Result> {
+  await guard("contenu");
+  const str = (v: unknown, max: number) => String(v ?? "").trim().slice(0, max);
+  const pages = [...new Set((input.pages ?? []).map((r) => cleanRule(String(r))).filter((r): r is string => !!r))].slice(0, 30);
+  const href = str(input.ctaHref, 300);
+  const p: Popup = {
+    id: input.id || crypto.randomUUID(),
+    name: str(input.name, 80),
+    title: str(input.title, 120),
+    text: str(input.text, 1000),
+    image: upload(input.image),
+    ctaLabel: str(input.ctaLabel, 40) || undefined,
+    ctaHref: href && (/^\/(?!\/)/.test(href) || /^https?:\/\//.test(href)) ? href : undefined,
+    pages,
+    delay: Math.max(0, Math.min(60, Math.round(Number(input.delay) || 0))),
+    frequency: (["always", "session", "once"] as const).includes(input.frequency) ? input.frequency : "session",
+    active: !!input.active,
+    startsAt: /^\d{4}-\d{2}-\d{2}$/.test(input.startsAt ?? "") ? input.startsAt : undefined,
+    endsAt: /^\d{4}-\d{2}-\d{2}$/.test(input.endsAt ?? "") ? input.endsAt : undefined,
+    updatedAt: new Date().toISOString(),
+  };
+  if (!p.name) p.name = p.title || "Modale";
+  if (!p.title && !p.text && !p.image) return { ok: false, error: "Ajoutez au moins un titre, un texte ou une image." };
+  if (!p.pages.length) return { ok: false, error: "Choisissez au moins une page où afficher la modale." };
+  if (p.ctaLabel && !p.ctaHref) return { ok: false, error: "Lien du bouton invalide : commencez par / (page du site) ou https://" };
+  if (p.startsAt && p.endsAt && p.endsAt < p.startsAt) return { ok: false, error: "La date de fin doit être après la date de début." };
+  const before = await read((d) => new Set(d.popups.map((x) => x.image).filter((x): x is string => !!x)));
+  await write((d) => {
+    const i = d.popups.findIndex((x) => x.id === p.id);
+    if (i >= 0) d.popups[i] = p;
+    else d.popups.push(p);
+  });
+  await cleanPopupImages(before);
+  updateTag(CATALOG_TAG);
+  return { ok: true };
+}
+
+export async function deletePopup(id: string): Promise<Result> {
+  await guard("contenu");
+  const before = await read((d) => new Set(d.popups.map((x) => x.image).filter((x): x is string => !!x)));
+  await write((d) => {
+    d.popups = d.popups.filter((x) => x.id !== id);
+  });
+  await cleanPopupImages(before);
+  updateTag(CATALOG_TAG);
+  return { ok: true };
+}
+
+export async function togglePopup(id: string): Promise<Result> {
+  await guard("contenu");
+  await write((d) => {
+    const p = d.popups.find((x) => x.id === id);
+    if (p) p.active = !p.active;
+  });
+  updateTag(CATALOG_TAG);
+  return { ok: true };
+}
+
+/** images de modales retirées : supprimées si plus rien ne les utilise */
+async function cleanPopupImages(before: Set<string>) {
+  const used = await read((d) => {
+    const s = usedUploads(d.catalog, d.home);
+    for (const p of d.popups) if (p.image) s.add(p.image);
+    return s;
+  });
+  await Promise.all([...before].filter((u) => !used.has(u)).map(removeUpload));
+}
+
+/* ---------------- soldes par catégorie ---------------- */
+
+export async function saveSale(input: Sale): Promise<Result> {
+  await guard("promos");
+  const cats = await read((d) => d.catalog.categories.map((c) => c.slug));
+  const s: Sale = {
+    id: input.id || crypto.randomUUID(),
+    name: String(input.name ?? "").trim().slice(0, 80),
+    categories: [...new Set((input.categories ?? []).filter((c) => cats.includes(c)))],
+    type: input.type === "fixed" ? "fixed" : "percent",
+    value: Math.round(Number(input.value) * 100) / 100,
+    startsAt: String(input.startsAt ?? ""),
+    endsAt: String(input.endsAt ?? ""),
+    active: input.active !== false,
+    createdAt: input.createdAt || new Date().toISOString(),
+  };
+  const err = checkSaleInput(s);
+  if (err) return { ok: false, error: err };
+  await write((d) => {
+    const i = d.sales.findIndex((x) => x.id === s.id);
+    if (i >= 0) d.sales[i] = s;
+    else d.sales.push(s);
+  });
+  updateTag(CATALOG_TAG);
+  return { ok: true };
+}
+
+export async function deleteSale(id: string): Promise<Result> {
+  await guard("promos");
+  await write((d) => {
+    d.sales = d.sales.filter((x) => x.id !== id);
+  });
+  updateTag(CATALOG_TAG);
+  return { ok: true };
+}
+
+export async function toggleSale(id: string): Promise<Result> {
+  await guard("promos");
+  await write((d) => {
+    const s = d.sales.find((x) => x.id === id);
+    if (s) s.active = !s.active;
+  });
+  updateTag(CATALOG_TAG);
+  return { ok: true };
 }

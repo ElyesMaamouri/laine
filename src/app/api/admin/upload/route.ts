@@ -1,9 +1,13 @@
-import { isAdmin } from "@/lib/server/auth";
+import { adminIdentity } from "@/lib/server/auth";
 import { cloudinaryMissing, detectImage, hasCloudinary, MAX_UPLOAD, onReadOnlyHost, saveUpload } from "@/lib/server/uploads";
 
 /** Upload d'une image (admin uniquement) : JPG, PNG ou WebP, 4 Mo max */
 export async function POST(req: Request) {
-  if (!(await isAdmin())) return Response.json({ error: "Session admin expirée, reconnectez-vous." }, { status: 401 });
+  const me = await adminIdentity();
+  if (!me) return Response.json({ error: "Session admin expirée, reconnectez-vous." }, { status: 401 });
+  // images : produits, catégories ou contenu (accueil, modales)
+  if (!(["produits", "categories", "contenu"] as const).some((p) => me.permissions.includes(p)))
+    return Response.json({ error: "Accès refusé : vous n'avez pas le droit d'envoyer des images." }, { status: 403 });
 
   const form = await req.formData().catch(() => null);
   const file = form?.get("file");

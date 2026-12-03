@@ -5,6 +5,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { adminCheck, adminLogout, getAdminData } from "@/app/admin/actions";
 import { applySettings } from "@/lib/settings";
+import { allowed as can, permissionFor } from "@/lib/permissions";
 
 type AdminData = Awaited<ReturnType<typeof getAdminData>>;
 const Ctx = createContext<{ data: AdminData | null; reload: () => Promise<void> }>({ data: null, reload: async () => {} });
@@ -17,9 +18,11 @@ const NAV = [
   ["/admin/commandes", "Commandes", "☰"],
   ["/admin/clients", "Clients", "☺"],
   ["/admin/promos", "Codes promo", "%"],
+  ["/admin/soldes", "Soldes par catégorie", "↘"],
   ["/admin/pages", "Pages", "§"],
   ["/admin/avis", "Avis clients", "★"],
   ["/admin/parametres", "Paramètres", "⚙"],
+  ["/admin/employes", "Employés et accès", "⚇"],
 ] as const;
 
 /** Cadre du tableau de bord : vérifie la session admin, charge les données, affiche le menu */
@@ -106,7 +109,7 @@ export default function AdminShell({ title, action, children }: { title: string;
               </button>
             </div>
             <nav className="mt-8 flex flex-col gap-1 text-sm">
-              {NAV.map(([href, label, icon]) => {
+              {NAV.filter(([href]) => href === "/admin" || can(data?.me, permissionFor(href))).map(([href, label, icon]) => {
                 const on = href === "/admin" ? path === "/admin" : path?.startsWith(href);
                 const item = "flex items-center gap-3 rounded-lg px-3 py-2.5 transition";
                 if (href === "/admin/pages") return <PagesMenu key={href} icon={icon} label={label} path={path} current={search.get("page")} pages={data?.pages ?? []} close={() => setMenu(false)} />;
@@ -128,13 +131,27 @@ export default function AdminShell({ title, action, children }: { title: string;
               })}
             </nav>
             <div className="mt-auto space-y-1 pt-8 text-sm">
+              {data && (
+                <Link
+                  href="/admin/profil"
+                  onClick={() => setMenu(false)}
+                  className={`mb-2 flex items-center gap-3 rounded-lg px-3 py-2 ${path === "/admin/profil" ? "bg-white/15" : "hover:bg-white/10"}`}
+                >
+                  <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white/15 font-medium">{data.me.name.charAt(0).toUpperCase()}</span>
+                  <span className="min-w-0">
+                    <span className="block truncate text-white">{data.me.name}</span>
+                    <span className="block text-xs text-white/50">{data.me.kind === "owner" ? "Propriétaire" : "Employé"} · Mon profil</span>
+                  </span>
+                </Link>
+              )}
               <Link href="/" target="_blank" className="block rounded-lg px-3 py-2 text-white/70 hover:bg-white/10 hover:text-white">
                 ↗ Voir la boutique
               </Link>
               <button
                 onClick={async () => {
                   await adminLogout();
-                  router.replace("/admin/connexion");
+                  // rechargement complet : aucun écran de la session précédente ne reste en mémoire
+                  window.location.replace("/admin/connexion");
                 }}
                 className="w-full rounded-lg px-3 py-2 text-left text-white/70 hover:bg-white/10 hover:text-white"
               >
@@ -163,7 +180,23 @@ export default function AdminShell({ title, action, children }: { title: string;
             <h1 className="flex-1 font-display text-2xl sm:text-3xl">{title}</h1>
             {action}
           </header>
-          <main className="px-4 py-6 sm:px-8">{data ? children : <p className="text-sm text-muted">Chargement…</p>}</main>
+          <main className="px-4 py-6 sm:px-8">
+            {!data ? (
+              <p className="text-sm text-muted">Chargement…</p>
+            ) : can(data.me, permissionFor(path ?? "")) ? (
+              children
+            ) : (
+              <div className="mx-auto max-w-md rounded-2xl border border-line bg-white p-8 text-center">
+                <p className="font-display text-2xl">Accès non autorisé</p>
+                <p className="mt-2 text-sm text-muted">
+                  Votre compte n&apos;a pas le droit d&apos;ouvrir cette page. Demandez au propriétaire de la boutique de vous l&apos;accorder.
+                </p>
+                <Link href="/admin" className="mt-5 inline-block rounded-full bg-ink px-5 py-2.5 text-sm text-paper">
+                  Retour au tableau de bord
+                </Link>
+              </div>
+            )}
+          </main>
         </div>
       </div>
     </Ctx.Provider>
@@ -186,7 +219,7 @@ function PagesMenu({
   pages: AdminData["pages"];
   close: () => void;
 }) {
-  const inside = !!path && (path.startsWith("/admin/pages") || path.startsWith("/admin/accueil"));
+  const inside = !!path && (path.startsWith("/admin/pages") || path.startsWith("/admin/accueil") || path.startsWith("/admin/modales"));
   const [open, setOpen] = useState(inside);
   const sub = (on: boolean) => `block truncate rounded-md px-3 py-1.5 transition ${on ? "bg-white/15 text-white" : "text-white/60 hover:bg-white/10 hover:text-white"}`;
   return (
@@ -213,6 +246,9 @@ function PagesMenu({
             ))}
             <Link href="/admin/pages" onClick={close} className={sub(path === "/admin/pages" && !current)}>
               Toutes les pages · ajouter
+            </Link>
+            <Link href="/admin/modales" onClick={close} className={sub(path === "/admin/modales")}>
+              Modales (popups)
             </Link>
           </div>
         </div>

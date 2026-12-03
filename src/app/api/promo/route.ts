@@ -1,5 +1,6 @@
 import { read } from "@/lib/server/db";
 import { priceLines, type LineInput } from "@/lib/pricing";
+import { applySales } from "@/lib/sales";
 import { promoLabel } from "@/lib/promos";
 
 /**
@@ -20,7 +21,7 @@ export async function POST(req: Request) {
       }))
     : [];
 
-  const { promo, products } = await read((d) => ({ promo: d.promos.find((p) => p.code === code), products: d.catalog.products }));
+  const { promo, products } = await read((d) => ({ promo: d.promos.find((p) => p.code === code), products: applySales(d.catalog.products, d.sales) }));
   if (!promo) return Response.json({ ok: false, error: "Ce code promo n'existe pas." });
   const priced = priceLines(lines, products, promo ?? null);
   if (!priced.promoCode) {
