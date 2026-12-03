@@ -6,7 +6,7 @@ import StatusBadge from "@/components/admin/StatusBadge";
 import Field from "@/components/Field";
 import Pagination, { usePaged } from "@/components/Pagination";
 import { WhatsAppIcon } from "@/components/OrderDetail";
-import { deleteCustomer, saveCustomer, type CustomerInput } from "../actions";
+import { deleteCustomer, saveCustomer, updateGuestCustomer, type CustomerInput } from "../actions";
 import { formatPrice } from "@/lib/products";
 import { toInternational } from "@/lib/settings";
 import type { AdminUser, Order } from "@/lib/server/db";
@@ -91,7 +91,7 @@ function Clients() {
   const [kind, setKind] = useState<"tous" | "compte" | "invite">("tous");
   const [sort, setSort] = useState<"recent" | "spent" | "name">("recent");
   const [selected, setSelected] = useState<string | null>(null);
-  const [editing, setEditing] = useState<{ id: string | null; c: CustomerInput } | null>(null);
+  const [editing, setEditing] = useState<{ id: string | null; c: CustomerInput; guestEmail?: string; orders?: number } | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -106,12 +106,14 @@ function Clients() {
   if (!data) return null;
   const current = clients.find((c) => c.key === selected) ?? null;
 
-  const startEdit = (c: Client | null) => {
+  /** mode « guest » : modifier un client sans compte (ses commandes) ; sinon compte (création ou modification) */
+  const startEdit = (c: Client | null, mode: "account" | "guest" = "account") => {
     setError("");
     if (!c) return setEditing({ id: null, c: { name: "", email: "", phone: "", address: "", city: "", zip: "", note: "", password: "" } });
     setEditing({
       id: c.account?.id ?? null,
       c: { name: c.name, email: c.email, phone: c.phone, address: c.address, city: c.city, zip: c.zip, note: c.account?.note ?? "", password: "" },
+      ...(mode === "guest" && !c.account ? { guestEmail: c.email, orders: c.orders.length } : {}),
     });
   };
 
@@ -120,6 +122,15 @@ function Clients() {
     if (!editing) return;
     setBusy(true);
     setError("");
+    if (editing.guestEmail) {
+      const r = await updateGuestCustomer(editing.guestEmail, editing.c);
+      setBusy(false);
+      if (!r.ok) return setError(r.error);
+      setEditing(null);
+      await reload();
+      setSelected(`invite:${r.email}`);
+      return;
+    }
     const r = await saveCustomer(editing.c, editing.id);
     setBusy(false);
     if (!r.ok) return setError(r.error);
@@ -228,7 +239,10 @@ function Clients() {
       <div>
         {editing ? (
           <form onSubmit={save} className="sticky top-24 space-y-3 rounded-2xl border border-line bg-white p-5" noValidate>
-            <h2 className="font-medium">{editing.id ? "Modifier le client" : "Nouveau compte client"}</h2>
+            <h2 className="font-medium">{editing.guestEmail ? "Modifier le client (sans compte)" : editing.id ? "Modifier le client" : "Nouveau compte client"}</h2>
+            {editing.guestEmail && (
+              <p className="text-xs text-muted">Les coordonnées seront mises à jour sur ses {editing.orders} commande(s).</p>
+            )}
             <Field label="Nom complet" value={editing.c.name} onChange={set("name")} required />
             <Field label="E-mail" type="email" value={editing.c.email} onChange={set("email")} required />
             <Field label="Téléphone" type="tel" value={editing.c.phone ?? ""} onChange={set("phone")} />
@@ -237,6 +251,8 @@ function Clients() {
               <Field label="Ville" value={editing.c.city ?? ""} onChange={set("city")} />
               <Field label="Code postal" value={editing.c.zip ?? ""} onChange={set("zip")} />
             </div>
+            {!editing.guestEmail && (
+              <>
             <Field label="Note interne (visible seulement ici)" textarea value={editing.c.note ?? ""} onChange={set("note")} />
             <Field
               label={editing.id ? "Nouveau mot de passe (laisser vide pour ne pas changer)" : "Mot de passe provisoire (8 caractères min.)"}
@@ -246,6 +262,8 @@ function Clients() {
               onChange={set("password")}
             />
             {!editing.id && <p className="text-xs text-muted">Transmettez ce mot de passe au client : il pourra se connecter et suivre ses commandes.</p>}
+              </>
+            )}
             {error && <p className="rounded-lg bg-clay/10 px-3 py-2 text-sm text-clay">{error}</p>}
             <div className="flex gap-2">
               <button disabled={busy} className="h-11 flex-1 rounded-full bg-ink text-sm font-medium text-paper disabled:opacity-50">
@@ -259,7 +277,8 @@ function Clients() {
         ) : current ? (
           <ClientCard
             c={current}
-            onEdit={() => startEdit(current)}
+            onEdit={() => startEdit(current, "guest")}
+            onCreateAccount={() => startEdit(current)}
             onDelete={async () => {
               if (!current.account) return;
               if (!confirm(`Supprimer le compte de ${current.name} ? Ses ${current.orders.length} commande(s) sont conservées (sans compte).`)) return;
@@ -279,7 +298,7 @@ function Clients() {
   );
 }
 
-function ClientCard({ c, onEdit, onDelete }: { c: Client; onEdit: () => void; onDelete: () => void }) {
+function ClientCard({ c, onEdit, onCreateAccount, onDelete }: { c: Client; onEdit: () => void; onCreateAccount: () => void; onDelete: () => void }) {
   const valid = c.orders.filter((o) => o.status !== "annulée");
   const avg = valid.length ? c.spent / valid.length : 0;
   const wa = c.phone ? `https://wa.me/${toInternational(c.phone)}?text=${encodeURIComponent(`Bonjour ${c.name.split(" ")[0]}, c'est la boutique Lainé.`)}` : null;
@@ -340,8 +359,13 @@ function ClientCard({ c, onEdit, onDelete }: { c: Client; onEdit: () => void; on
           </a>
         )}
         <button onClick={onEdit} className="rounded-full border border-line px-3 py-2 text-xs hover:border-ink">
-          {c.account ? "Modifier" : "Créer un compte pour ce client"}
+          Modifier
         </button>
+        {!c.account && (
+          <button onClick={onCreateAccount} className="rounded-full border border-line px-3 py-2 text-xs hover:border-ink">
+            Créer un compte
+          </button>
+        )}
         {c.account && (
           <button onClick={onDelete} className="rounded-full px-3 py-2 text-xs text-clay hover:bg-clay/10">
             Supprimer le compte

@@ -4,78 +4,7 @@ import Link from "next/link";
 import AdminShell, { useAdmin } from "@/components/admin/AdminShell";
 import StatusBadge from "@/components/admin/StatusBadge";
 import { formatPrice } from "@/lib/products";
-import { useState } from "react";
-import { loadBigDemo, loadDemoData } from "./actions";
 import { RevenueChart, StatusChart, TopProductsChart } from "@/components/admin/Charts";
-
-/** Bouton qui ajoute produits, catégories et commandes de démo (sans rien écraser) */
-function DemoLoader() {
-  const { reload } = useAdmin();
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState("");
-  const run = async (orders: number) => {
-    const what = orders ? `et ~${orders} commandes ` : "";
-    if (!confirm(`Ajouter les produits, catégories, codes promo ${what}de démo ? Rien d'existant ne sera modifié.`)) return;
-    setBusy(true);
-    setMsg("");
-    try {
-      const r = await loadDemoData(orders);
-      if (!r.ok) setMsg(r.error);
-      else {
-        const a = r.added!;
-        setMsg(`Ajouté : ${a.products} produit(s), ${a.categories} catégorie(s), ${a.promos} code(s) promo, ${a.orders} commande(s).`);
-        await reload();
-      }
-    } catch {
-      setMsg("Échec, rechargez la page et réessayez.");
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <div className="mt-6 border-t border-line pt-4">
-      <p className="text-sm font-medium">Données de démonstration</p>
-      <p className="mt-1 text-xs text-muted">
-        Ajoute jusqu&apos;à 38 produits, 12 catégories, 5 codes promo et des commandes fictives, sans toucher à l&apos;existant.
-      </p>
-      <button
-        onClick={() => run(20)}
-        disabled={busy}
-        className="mt-3 w-full rounded-lg border border-dashed border-ink/40 px-4 py-3 text-sm hover:border-ink disabled:opacity-50"
-      >
-        {busy ? "Chargement…" : "Charger les données de démo"}
-      </button>
-      <button onClick={() => run(0)} disabled={busy} className="mt-2 w-full text-xs text-muted underline underline-offset-2 hover:text-ink disabled:opacity-50">
-        Catalogue et codes promo seulement (sans commandes)
-      </button>
-      <button
-        onClick={async () => {
-          if (!confirm("Ajouter le grand jeu de démo : 300 produits, 120 clients (90 avec compte) et 900 commandes sur 12 mois ? Rien d'existant ne sera modifié.")) return;
-          setBusy(true);
-          setMsg("");
-          try {
-            const r = await loadBigDemo();
-            if (!r.ok) setMsg(r.error);
-            else {
-              const a = r.added!;
-              setMsg(`Ajouté : ${a.products} produit(s), ${a.customers} client(s) dont ${a.accounts} nouveau(x) compte(s), ${a.orders} commande(s).`);
-              await reload();
-            }
-          } catch {
-            setMsg("Échec, rechargez la page et réessayez.");
-          } finally {
-            setBusy(false);
-          }
-        }}
-        disabled={busy}
-        className="mt-3 w-full rounded-lg border border-dashed border-ink/40 px-4 py-3 text-sm hover:border-ink disabled:opacity-50"
-      >
-        {busy ? "Chargement…" : "Grand jeu de démo (300 produits, 120 clients, 900 commandes)"}
-      </button>
-      {msg && <p className="mt-2 text-xs text-muted">{msg}</p>}
-    </div>
-  );
-}
 
 export default function AdminHome() {
   return (
@@ -146,7 +75,6 @@ function Dashboard() {
             <Link href="/admin/categories" className="rounded-lg border border-line px-4 py-3 hover:border-ink">Gérer les catégories</Link>
             <Link href="/admin/commandes" className="rounded-lg border border-line px-4 py-3 hover:border-ink">Traiter les commandes</Link>
           </div>
-          <DemoLoader />
         </section>
       </div>
     </div>

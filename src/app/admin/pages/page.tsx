@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import AdminShell, { useAdmin } from "@/components/admin/AdminShell";
 import Field from "@/components/Field";
 import PageContent from "@/components/PageContent";
@@ -47,6 +48,21 @@ function Pages() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
+  const router = useRouter();
+  // ouverture directe depuis le sous-menu : /admin/pages?page=conditions-generales-de-vente
+  const wanted = useSearchParams().get("page");
+  const [handled, setHandled] = useState<string | null>(null);
+  if (data && wanted !== handled) {
+    setHandled(wanted);
+    const p = wanted ? data.pages.find((x) => x.slug === wanted) : null;
+    if (p) {
+      setEditing({ original: p.slug, d: { slug: p.slug, title: p.title, content: p.content, inFooter: p.inFooter } });
+      setSlugTouched(true);
+      setTab("edit");
+      setError("");
+      setMsg("");
+    } else if (!wanted) setEditing(null);
+  }
   if (!data) return null;
 
   const open = (p: InfoPage | null) => {
@@ -68,6 +84,7 @@ function Pages() {
     setEditing(null);
     setMsg("Page enregistrée, elle est à jour sur la boutique.");
     await reload();
+    if (wanted) router.replace("/admin/pages");
   };
 
   const act = async (fn: () => Promise<unknown>) => {
@@ -190,7 +207,11 @@ function Pages() {
               <button disabled={busy} className="h-11 flex-1 rounded-full bg-ink text-sm font-medium text-paper disabled:opacity-50">
                 {busy ? "Enregistrement…" : "Enregistrer et publier"}
               </button>
-              <button type="button" onClick={() => setEditing(null)} className="h-11 rounded-full border border-line px-5 text-sm">
+              <button
+                type="button"
+                onClick={() => (wanted ? router.replace("/admin/pages") : setEditing(null))}
+                className="h-11 rounded-full border border-line px-5 text-sm"
+              >
                 Annuler
               </button>
             </div>

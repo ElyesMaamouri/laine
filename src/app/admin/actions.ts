@@ -621,3 +621,37 @@ export async function loadBigDemo(): Promise<Result & { added?: { products: numb
   updateTag(CATALOG_TAG);
   return { ok: true, added };
 }
+
+/**
+ * Modifie un client sans compte : ses coordonnées sont mises à jour sur toutes ses commandes
+ * (commandes sans compte passées avec cet e-mail).
+ */
+export async function updateGuestCustomer(email: string, input: CustomerInput): Promise<Result & { email?: string; count?: number }> {
+  await guard();
+  const str = (v: unknown, max: number) => String(v ?? "").trim().slice(0, max);
+  const c = {
+    name: str(input.name, 80),
+    email: str(input.email, 120).toLowerCase(),
+    phone: str(input.phone, 24),
+    address: str(input.address, 200),
+    city: str(input.city, 80),
+    zip: str(input.zip, 12),
+  };
+  if (c.name.length < 2) return { ok: false, error: "Le nom est obligatoire." };
+  if (!EMAIL_RE.test(c.email)) return { ok: false, error: "Adresse e-mail invalide." };
+  if (!/^[+\d][\d\s.-]{7,18}$/.test(c.phone)) return { ok: false, error: "Numéro de téléphone invalide." };
+  if (!c.address || !c.city) return { ok: false, error: "L'adresse et la ville sont obligatoires (livraison)." };
+  const old = email.toLowerCase();
+  const res = await write((d) => {
+    if (c.email !== old && d.users.some((u) => u.email === c.email)) return { error: "Un compte client utilise déjà cet e-mail." };
+    let count = 0;
+    for (const o of d.orders) {
+      if (o.userId || o.customer.email.toLowerCase() !== old) continue;
+      Object.assign(o.customer, c);
+      count++;
+    }
+    return count ? { count } : { error: "Aucune commande trouvée pour ce client." };
+  });
+  if ("error" in res) return { ok: false, error: res.error! };
+  return { ok: true, email: c.email, count: res.count };
+}

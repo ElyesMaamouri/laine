@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { adminCheck, adminLogout, getAdminData } from "@/app/admin/actions";
 import { applySettings } from "@/lib/settings";
@@ -17,8 +17,7 @@ const NAV = [
   ["/admin/commandes", "Commandes", "☰"],
   ["/admin/clients", "Clients", "☺"],
   ["/admin/promos", "Codes promo", "%"],
-  ["/admin/accueil", "Page d'accueil", "⌂"],
-  ["/admin/pages", "Pages (CGV…)", "§"],
+  ["/admin/pages", "Pages", "§"],
   ["/admin/avis", "Avis clients", "★"],
   ["/admin/parametres", "Paramètres", "⚙"],
 ] as const;
@@ -27,6 +26,7 @@ const NAV = [
 export default function AdminShell({ title, action, children }: { title: string; action?: React.ReactNode; children: React.ReactNode }) {
   const router = useRouter();
   const path = usePathname();
+  const search = useSearchParams();
   const [data, setData] = useState<AdminData | null>(null);
   const [allowed, setAllowed] = useState<boolean | null>(null);
   const [menu, setMenu] = useState(false);
@@ -108,12 +108,14 @@ export default function AdminShell({ title, action, children }: { title: string;
             <nav className="mt-8 flex flex-col gap-1 text-sm">
               {NAV.map(([href, label, icon]) => {
                 const on = href === "/admin" ? path === "/admin" : path?.startsWith(href);
+                const item = "flex items-center gap-3 rounded-lg px-3 py-2.5 transition";
+                if (href === "/admin/pages") return <PagesMenu key={href} icon={icon} label={label} path={path} current={search.get("page")} pages={data?.pages ?? []} close={() => setMenu(false)} />;
                 return (
                   <Link
                     key={href}
                     href={href}
                     onClick={() => setMenu(false)}
-                    className={`flex items-center gap-3 rounded-lg px-3 py-2.5 transition ${on ? "bg-white/15" : "text-white/70 hover:bg-white/10 hover:text-white"}`}
+                    className={`${item} ${on ? "bg-white/15" : "text-white/70 hover:bg-white/10 hover:text-white"}`}
                   >
                     <span aria-hidden>{icon}</span>
                     <span className="flex-1">{label}</span>
@@ -165,5 +167,56 @@ export default function AdminShell({ title, action, children }: { title: string;
         </div>
       </div>
     </Ctx.Provider>
+  );
+}
+
+/** Groupe « Pages » du menu : page d'accueil + chaque page d'information (CGV, mentions…) */
+function PagesMenu({
+  icon,
+  label,
+  path,
+  current,
+  pages,
+  close,
+}: {
+  icon: string;
+  label: string;
+  path: string | null;
+  current: string | null;
+  pages: AdminData["pages"];
+  close: () => void;
+}) {
+  const inside = !!path && (path.startsWith("/admin/pages") || path.startsWith("/admin/accueil"));
+  const [open, setOpen] = useState(inside);
+  const sub = (on: boolean) => `block truncate rounded-md px-3 py-1.5 transition ${on ? "bg-white/15 text-white" : "text-white/60 hover:bg-white/10 hover:text-white"}`;
+  return (
+    <div>
+      <button
+        onClick={() => setOpen(!open)}
+        aria-expanded={open}
+        className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left transition ${inside ? "text-white" : "text-white/70 hover:bg-white/10 hover:text-white"}`}
+      >
+        <span aria-hidden>{icon}</span>
+        <span className="flex-1">{label}</span>
+        <span aria-hidden className={`text-xs transition-transform ${open ? "rotate-90" : ""}`}>›</span>
+      </button>
+      <div className={`grid transition-[grid-template-rows] duration-300 ${open ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}>
+        <div className="overflow-hidden">
+          <div className="ml-5 mt-1 space-y-0.5 border-l border-white/15 pl-2 text-[13px]">
+            <Link href="/admin/accueil" onClick={close} className={sub(path === "/admin/accueil")}>
+              Page d&apos;accueil
+            </Link>
+            {pages.map((p) => (
+              <Link key={p.slug} href={`/admin/pages?page=${p.slug}`} onClick={close} className={sub(path === "/admin/pages" && current === p.slug)}>
+                {p.title}
+              </Link>
+            ))}
+            <Link href="/admin/pages" onClick={close} className={sub(path === "/admin/pages" && !current)}>
+              Toutes les pages · ajouter
+            </Link>
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }
